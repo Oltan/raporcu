@@ -90,50 +90,58 @@ fn sonuc_var(c: &Ctx) -> bool {
 /// report işi: yerelde gönderilecek sonuç yok (test işinin artifact'ı gelmedi ya da test işi koşumu
 /// bitiremeden düştü; sonuçlar test sırasında canlı gönderilmişti). Bu pipeline'ın
 /// koşumu divan'dan bulunur; hâlâ "çalışıyor"sa test işi yarıda kalmıştır → "yarıda kesildi".
-fn artifact_yok(c: &Ctx) -> Result<i32> {
+/// Bu pipeline'ın divan'daki son koşumu: `Ok(None)` = yok (404). (run_id, durum, rapor adresi)
+pub fn pipeline_kosumu(c: &Ctx) -> Result<Option<(i64, String, String)>> {
     let ci = ctx::ci_info(&c.project_dir);
-    let Some(pipeline) = ci.pipeline_id.clone() else {
-        say("HATA: sonuç yok ve CI_PIPELINE_ID yok; gönderilecek bir şey bulunamadı");
-        return Ok(1);
-    };
+    let Some(pipeline) = ci.pipeline_id.clone() else { return Ok(None) };
     let mut q = format!("/api/ci/runs/pipeline/{pipeline}?project_path={}", enc(&ci.project_path));
     if let Some(id) = &ci.project_id {
         q.push_str(&format!("&project_id={}", enc(id)));
     }
     let client = c.client();
-    let r = match client.with_retry("koşum arama", || client.get(&q)) {
-        Ok(r) => r,
+    let r = client.with_retry("koşum arama", || client.get(&q))?;
+    if r.status == 404 {
+        return Ok(None);
+    }
+    let v = ensure_ok(r, "koşum arama")?.json()?;
+    Ok(Some((
+        v["run_id"].as_i64().unwrap_or(0),
+        v["status"].as_str().unwrap_or("").to_string(),
+        v["report_url"].as_str().unwrap_or("").to_string(),
+    )))
+}
+
+fn artifact_yok(c: &Ctx) -> Result<i32> {
+    let bulunan = match pipeline_kosumu(c) {
+        Ok(b) => b,
         Err(e) => {
             say(format!("HATA: sunucuya ulaşılamadı ({e})"));
             return Ok(1);
         }
     };
-    if r.status == 404 {
+    let Some((run_id, durum, url)) = bulunan else {
         say(
-            "HATA: test işinden sonuç gelmedi: ne artifact (.ulak/, target/allure-results) var ne de bu pipeline için \
-             divan'da koşum. Test işi testler başlamadan düşmüş olabilir; test işinin loguna bakın.",
+            "HATA: test işinden sonuç gelmedi: yerelde sonuç dosyası yok ve bu pipeline için divan'da koşum yok. \
+             Test işi koşumu açamadan (testler başlamadan) düşmüş olabilir; test işinin loguna bakın.",
         );
         return Ok(1);
-    }
-    let v = ensure_ok(r, "koşum arama")?.json()?;
-    let run_id = v["run_id"].as_i64().unwrap_or(0);
-    let url = v["report_url"].as_str().unwrap_or("").to_string();
+    };
     ctx::set_run_id(run_id);
     c.save_run(&SavedRun {
         run_id,
         report_url: url.clone(),
     })?;
     say(format!(
-        "test işinin artifact'ı gelmedi; koşum #{run_id} divan'da bulundu (sonuçlar test sırasında canlı gönderilmişti)"
+        "yerelde sonuç dosyası yok; koşum #{run_id} divan'da bulundu (tamamlanan senaryolar test sırasında canlı gönderilmişti)"
     ));
-    if v["status"] == "running" {
+    if durum == "running" {
         say("koşum hâlâ 'çalışıyor': test işi yarıda kalmış, 'yarıda kesildi' olarak bitiriliyor");
         if finish(c, "interrupted")? == 0 {
             std::fs::write(c.kapandi_file(), "report işinde yarıda kesildi")?;
         }
     } else {
         std::fs::write(c.kapandi_file(), "test işinde bitirilmiş")?;
-        say(format!("koşum zaten bitmiş ({}). Rapor: {url}", v["status"].as_str().unwrap_or("")));
+        say(format!("koşum zaten bitmiş ({durum}). Rapor: {url}"));
     }
     Ok(0)
 }

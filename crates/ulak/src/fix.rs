@@ -574,11 +574,19 @@ fn subst(template: &str, prompt_file: &Path, prompt: &str, shot: Option<&Path>) 
     out
 }
 
-/// `ULAK_RUN_ID` ya da test işinin kaydettiği koşum.
+/// `ULAK_RUN_ID`, test işinin kaydettiği koşum, o da yoksa (test işi yarıda kalıp artifact ve
+/// dotenv gelmediyse) bu pipeline'ın divan'daki koşumu.
 pub fn current_run(c: &Ctx) -> Option<i64> {
     env("ULAK_RUN_ID")
         .and_then(|v| v.parse().ok())
         .or_else(|| c.saved_run().map(|r| r.run_id))
+        .or_else(|| {
+            let (id, _, _) = crate::upload::pipeline_kosumu(c).ok()??;
+            say(format!(
+                "koşum bilgisi test işinden gelmedi; bu pipeline'ın koşumu #{id} divan'dan bulundu"
+            ));
+            Some(id)
+        })
 }
 
 pub fn candidates(c: &Ctx, run_id: i64) -> Result<Vec<FixCandidate>> {

@@ -6,7 +6,9 @@ düzeltip MR açar. Ajan bağlantısı: `docs/KOD_AJANI_VLLM.md`.
 ## Akış
 CI'da `ulak degerlendir` (`degerlendir.md`) önce koşar; `ulak fix` onun kararlarını `target` olarak görür.
 
-1. `ULAK_FIX=off` → çık. run_id: `ULAK_RUN_ID` ya da `run.json`; yoksa çık.
+1. `ULAK_FIX=off` → çık. run_id (`current_run`, `ulak degerlendir` de kullanır): `ULAK_RUN_ID`, `run.json`,
+   o da yoksa (test işi yarıda kalıp artifact/dotenv gelmediyse) `upload::pipeline_kosumu`
+   (`GET /api/ci/runs/pipeline/<CI_PIPELINE_ID>`, 0.2.7); hiçbiri yoksa çık.
 2. `GET /api/ci/runs/<id>/fix-candidates`; hedefi `opencode` olanların hepsi (`ULAK_FIX_MAX` verilirse ilk o kadar; `ctx::sinir_ayari`); işin başında
    `özet:` satırı (kalan, düzeltilecek, hedefe göre atlananlar: `degerlendir::hedef_ozeti`);
    diğerleri "atlandı (hedef: …)". `ULAK_FIX_SCENARIO_ID` verilmişse (divan senaryo düğmesi)

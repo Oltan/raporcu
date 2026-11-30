@@ -788,6 +788,21 @@ fn artifact_kurtarma(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path)
             && run["kosum"]["status"] == "interrupted",
         format!("{} / {} / {}", up.text, fin.text, run["kosum"]["status"]),
     );
+    // fix işi de (değerlendirme) koşumu test işinden almadan bulur
+    let fixdir = project_copy(root, "proje-artifactsiz-fix")?;
+    let mut f = Ulak::new(ulak, &fixdir, &server.url());
+    f.set("CI_PIPELINE_ID", "9191")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949")
+        .set("ULAK_FIX_AGENT", "opencode")
+        .set("ULAK_OPENCODE_BIN", "yok-boyle-bir-ajan");
+    let d = f.run(&["degerlendir"])?;
+    ck.check(
+        "SW-3.5",
+        "fix işi: test işinden koşum bilgisi gelmese de pipeline'ın koşumu bulunur",
+        d.text.contains(&format!("koşumu #{rid} divan'dan bulundu")),
+        &d.text,
+    );
     // hiç koşum yoksa açık mesaj
     let bos = project_copy(root, "proje-artifactsiz-bos")?;
     let mut b = Ulak::new(ulak, &bos, &server.url());
