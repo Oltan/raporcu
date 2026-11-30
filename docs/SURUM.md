@@ -64,3 +64,4 @@ Java eklentisinin (`eklentiler/java/pom.xml`) kendi sürümü vardır ve yalnız
 | `v0.2.5` | `1afca34` | GitLab işi iptal edilince ulak testleri ve alt süreçleri kapatır, koşum "yarıda kesildi" olur |
 | `v0.2.6` | `8fdf4fb` | koşum test işinde bitirilir; artifact gelmezse report işi koşumu pipeline'dan bulur (422 ve "çalışıyor"da kalma yok); test işinin artifact'ı yalnızca `.ulak/` |
 | `v0.2.7` | `e9a97ba` | test işi yarıda kalınca fix işi (değerlendir/fix) de koşumu pipeline'dan bulur |
+| `v0.2.8` | `e43d28e` | test yarıda kalınca pipeline webhook'uyla divan koşumu "yarıda kesildi" yapar, fix işi koşmadıysa fix pipeline'ını başlatır (migration 0010) |
