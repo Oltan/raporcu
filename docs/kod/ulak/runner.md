@@ -32,7 +32,13 @@ testleri koşar (SW-1.2, 1.6, 1.7).
      `xvfb-run -a -n <99+pid%400> -s "-screen 0 <ULAK_SCREEN, 1920x1080>x24 -nolisten tcp" <komut>` (`-n`: boş ekran aramasının başlangıcı; aynı anda başlayan iki iş çakışmaz), `GDK_BACKEND=x11`.
 8. `run_streaming`: stdout+stderr satır satır basılır; `java.lang.OutOfMemoryError`,
    "Terminating due to java.lang.OutOfMemoryError" ya da "Cannot allocate memory" görülürse işaretlenir.
-9. Bitince `stop` dosyası yazılır, izleyici `ULAK_WATCH_DRAIN_SECS` (30) sn beklenir, sonra öldürülür.
+Test komutu ve izleyici iptalde kapatılmak üzere kaydedilir; koşum açılınca `iptal::kosum`
+(GitLab işi iptal edilirse divan'a "yarıda kesildi", `iptal.md`).
+9. (0.2.6) İzleyici bekleme sonrası koşum **test işinde bitirilir**: izleyici her şeyi gönderemediyse
+   (çıkış ≠ 0 ya da süre dolup öldürüldü) `upload::upload` toplu gönderir (ulaşılamazsa kuyruk), sonra
+   `upload::finish("finished")`; başarıda `.ulak/kapandi`. Böylece test düşse ve GitLab artifact'ı
+   yüklenemese de koşum "çalışıyor"da kalmaz; report işi yalnızca yedektir. Başta eski `kapandi` silinir.
+10. Bitince `stop` dosyası yazılır, izleyici `ULAK_WATCH_DRAIN_SECS` (30) sn beklenir, sonra öldürülür.
 10. OOM görüldüyse "BELLEK SINIRI AŞILDI … ULAK_TEST_XMX / ULAK_MAVEN_XMX artırın" ve **çıkış 3**;
     değilse test komutunun çıkış kodu (kalan senaryo → 1, iş kırmızı; report/fix yine çalışır).
 

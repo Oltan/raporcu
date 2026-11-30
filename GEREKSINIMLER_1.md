@@ -21,7 +21,7 @@ Kısaltmalar:
 - Durum: `YAPILACAK`, `KISMEN` (başlandı, eksik kısmı var), `MEVCUT` (bitti, testi geçiyor)
 - Test: B birim, E entegrasyon, P prova (yerelde CI benzetimi), U uçtan uca, M manuel
 
-Toplam 58 yazılım gereksinimi var: 34 MEVCUT, 23 KISMEN, 1 YAPILACAK. KISMEN olanların eksik kısmı (GitLab, Windows VM, gerçek Jira/OpenCode/SMTP) `docs/PILOT_KONTROL_LISTESI.md` içindedir; açık sorulardaki varsayımlar `docs/KARARLAR.md` içindedir.
+Toplam 59 yazılım gereksinimi var: 34 MEVCUT, 24 KISMEN, 1 YAPILACAK. KISMEN olanların eksik kısmı (GitLab, Windows VM, gerçek Jira/OpenCode/SMTP) `docs/PILOT_KONTROL_LISTESI.md` içindedir; açık sorulardaki varsayımlar `docs/KARARLAR.md` içindedir.
 
 ## Çalışma kuralları
 
@@ -101,6 +101,14 @@ Testler divan'da değil, test projesinin GitLab pipeline'ında, Ubuntu veya Wind
 - Test: P, U
 - Doğrulama: `test_sw_1_7_*`, rehearse SW-1.7
 - Not: MAVEN_OPTS/-Dtest.xmx, tek fork, OOM tespiti ve açık mesaj; düşük fps video yalnızca kalanlarda. Linux prova geçer; Windows ve gerçek gece koşumu bekliyor.
+
+### SW-1.8 [KISMEN] GitLab işi iptal edilince testler de durur
+- GitLab'da iş iptal edilince (ya da zaman aşımına uğrayınca) ulak ve başlattığı süreçler (Maven, test JVM'i, Xvfb, kod ajanı, izleyici) kapanır; makinede sahipsiz test kalmaz. Runner yalnızca iş kabuğunu öldürse de sinyal gönderse de geçerli.
+- Koşum divan'da "yarıda kesildi" olarak işaretlenir; o ana kadar gelen sonuçlar kalır.
+- Kabul: İptalden sonra birkaç saniye içinde test süreçleri kapanır; koşum "yarıda kesildi".
+- Test: B, P
+- Doğrulama: `test_sw_1_8_*` (ulak), rehearse SW-1.8 (Linux; iş kabuğu SIGKILL ile öldürülür).
+- Not: Linux'ta prova geçer; gerçek GitLab runner ve Windows (PowerShell kabuğu, `taskkill /T`) doğrulaması bekliyor.
 
 ---
 
@@ -197,6 +205,7 @@ Testler koşarken hangi senaryonun geçtiği, hangisinin kaldığı anlık gör�
 - Kabul: Runner durdurulunca koşum RUN_STALL_TIMEOUT içinde interrupted durumuna geçer.
 - Test: B
 - Doğrulama: `test_sw_3_5_*`
+- Ek (0.2.6): koşum test işinde bitirilir (`ulak start` izleyicinin gönderemediğini toplu gönderir ve `finish` çağırır); test düşse ve GitLab artifact'ı yüklenemese de koşum "çalışıyor"da kalmaz. report işi yerelde sonuç bulamazsa 422 yerine koşumu `GET /api/ci/runs/pipeline/{pipeline_id}` ile bulur; hâlâ çalışıyorsa "yarıda kesildi" yapar; hiç yoksa anlaşılır mesajla düşer. Test işinin artifact'ı yalnızca `.ulak/` (kuyruk ve koşum bilgisi). Fix işi (`ulak degerlendir`, `ulak fix`) de koşum bilgisi gelmezse koşumu pipeline'dan bulur (0.2.7). (0.2.8) Test işi yarıda kalınca (iptal, makine/bellek sorunu) GitLab sonraki aşamaları hiç başlatmayabilir: pipeline webhook'u (bitti/iptal) gelince divan o pipeline'ın açık koşumunu "yarıda kesildi" yapar; fix işi koşmadıysa ve kalan senaryo varsa fix pipeline'ını kendisi başlatır (bir kez; `YARIDA_KALINCA_FIX=off` kapatır). Yarıda kalan pipeline'ın kendi değişkenlerinde `ULAK_FIX=off` varsa (ör. gündüz schedule'ı) başlatmaz; başlatırsa o pipeline'ın `ULAK_*` ve `UYGULAMA_*` değişkenlerini aktarır (0.2.9). Doğrulama: `test_sw_3_5_yarida_kalan_test_pipeline_bitince_kapanir_ve_fix_baslar`. Doğrulama: `test_sw_3_5_pipeline_kosumu_bulunur`, rehearse SW-3.5.
 
 ### SW-3.6 [KISMEN] Pipeline düzeyi durum (kuyrukta, çalışıyor, bitti)
 - GitLab webhook ile alınır. GitLab sunucusu makineye erişebildiği için API sorgusuyla yedek yol gerekmez.
@@ -287,8 +296,8 @@ Raporlar ekip ve paydaşlarla güvenli biçimde paylaşılır.
 - Kabul: Token, Jira anahtarı ve ham ek linki görünmez.
 - Test: B
 - Doğrulama: `test_sw_5_1_*`, e2esmoke
-- Ek: Link iki görünümle oluşturulur. "Ekip linki" ayrıntılı raporu açar. "Genel rapor linki" yalnızca doğrulanan senaryoları ve ürün hatalarını gösterir; flaky, tekrar denemesinde geçen, test kodu, ortam ve atlanan senaryolar adsız "İnceleniyor" sayısına girer ve ayrıntıları açılmaz. Doğrulama: `test_sw_5_1_genel_rapor_shows_only_product_results`.
-- Ek: "Genel ana sayfa linki" proje ve branch başına kalıcı bir sayfa açar: sonuç, sayılar, dağılım ve gidişat grafikleri, bölüm tablosu ve geçmişi, rapor listesi, feature sekmeli rapor, doğrulanan ve ürün hatası senaryoların adım ve ekran görüntüsü ayrıntıları. Yalnızca o kapsamın biten koşumları açılır; aynı sınıflandırma geçerlidir. Doğrulama: `test_sw_5_1_genel_ana_sayfa_has_charts_and_stays_in_scope`.
+- Ek: "Ekip linki" (token) ayrıntılı koşum raporunu açar; Jira issue'ları anahtar, başlık ve durumla, linksiz.
+- Ek (0.2.0, dışa açık raporlar): ana adres `/` giriş istemez ve yalnızca admin'in **yayınladığı** raporları gösterir. Rapor = repo + yazılım adı (`UYGULAMA_ADI`) + sürüm (`UYGULAMA_SURUMU`); admin o üçlünün koşumlarını seçer (ayrı koşulan feature'lar tek raporda birleşir; aynı test birden çok koşumda varsa en son koşumdaki sonuç), istemediği testleri çıkarır. Feature dosyası olmayan sonuçlar (JUnit / ortam yoklama testleri) kendiliğinden dışarıda. Sınıflar yalnızca Geçti / Kaldı: tekrar denemede geçen test "Geçti"; "İnceleniyor" yok. Ana sayfa: yazılım sekmeleri; Toplam / Geçen / Kalan / Başarı oranı; son rapor; sürümlere göre başarı; sürüm başına test sonuçları; rapor listesi. Rapor: "Yazılım · sürüm", feature ve test case'ler açılır/kapanır, Jira issue'su test case'in içinde. Koşum numarası, commit, branch, feature sekmeleri, bölüm geçmişi yok. 0.1.x genel linkleri `/`'e yönlenir. Doğrulama: `test_sw_5_1_yayin_birlestirme_kurallari`, `test_sw_5_1_yayin_iki_kosum_tek_raporda_ve_ana_sayfa`, rehearse SW-5.1.
 
 ### SW-5.2 [MEVCUT] Paylaşım linkinin iptali
 - Bağlam: Raporlar yalnızca şirket içindeki kapalı yerel ağda paylaşılır, dışarıya açılmaz. Bu yüzden önceliği düşük.
@@ -368,7 +377,7 @@ Test kodu yüzünden düşen senaryolar OpenCode ile düzeltilir ve insan onayı
 - Ek: feature dosyası olmayan sonuç (Cucumber dışı, ör. JUnit testi) hedef `atla`: değerlendirilmez, düzeltilmez; raporda görünmeye devam eder. Doğrulama: `test_sw_7_1_cucumber_disi_test_degerlendirme_ve_fix_disi`.
 
 ### SW-7.2 [KISMEN] OpenCode düzeltmesi (`ulak fix`)
-- Yalnızca `src/test/` altında değişiklik yapar, doğrulama koşusu çalıştırır, auto-fix branch'i ve MR açar (doğrulama geçmezse Draft MR).
+- Yalnızca `src/test/` altında değişiklik yapar, doğrulama koşusu çalıştırır, auto-fix branch'i ve MR açar (doğrulama geçmezse Draft MR ve commit başlığı `auto-fix (doğrulanmadı): …`).
 - vLLM modeli görsel destekli: başarısız senaryonun ekran görüntüsü OpenCode isteğine eklenir.
 - Kabul: Önce provada sahte OpenCode ile, sonra gerçek OpenCode, vLLM, TestFX MCP ve GitLab MR ile geçer.
 - Test: P, U
@@ -438,6 +447,7 @@ Tokenlar korunur, dışarıdan gelen istekler doğrulanır, OpenCode sınırlan�
 - Şimdilik tek kullanıcı vardır: admin. Şifre `.env` içinde düz değil, hash olarak (argon2) tutulur; `divan set-admin-password` komutuyla belirlenir.
 - Giriş sonrası oturum çerezi kullanılır (HttpOnly, SameSite=Strict); başarısız denemeler yavaşlatılır.
 - Raporları görmek giriş gerektirmez (kapalı ağ). Admin işlemleri giriş ister: link iptali, triage kararı değiştirme, "OpenCode ile düzelt", Jira'ya bug açma, ayarlar.
+- Ek (0.2.0): ekip paneli (`/panel`, koşum, senaryo, arama, canlı, JSON API) `.env`'deki `EKIP_SIFRESI` ile korunur; aynı giriş sayfasında ekip ya da admin şifresi; admin oturumu ekip sayılır. Şifre verilmezse panel açık kalır (açılışta uyarı). Dışa açık ana sayfa ve yayınlanmış raporlar giriş istemez. Doğrulama: `test_sw_9_5_ekip_paneli_sifreyle`.
 - Şirkette Active Directory / LDAP var; ileride giriş buna bağlanabilsin diye giriş kontrolü tek bir arayüz arkasında yazılır. Şimdilik AD/LDAP bağlantısı yapılmaz.
 - Kabul: Yanlış şifreyle admin işlemi yapılamaz; şifre loglarda ve hata mesajlarında görünmez.
 - Test: B

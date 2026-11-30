@@ -6,7 +6,9 @@ düzeltip MR açar. Ajan bağlantısı: `docs/KOD_AJANI_VLLM.md`.
 ## Akış
 CI'da `ulak degerlendir` (`degerlendir.md`) önce koşar; `ulak fix` onun kararlarını `target` olarak görür.
 
-1. `ULAK_FIX=off` → çık. run_id: `ULAK_RUN_ID` ya da `run.json`; yoksa çık.
+1. `ULAK_FIX=off` → çık. run_id (`current_run`, `ulak degerlendir` de kullanır): `ULAK_RUN_ID`, `run.json`,
+   o da yoksa (test işi yarıda kalıp artifact/dotenv gelmediyse) `upload::pipeline_kosumu`
+   (`GET /api/ci/runs/pipeline/<CI_PIPELINE_ID>`, 0.2.7); hiçbiri yoksa çık.
 2. `GET /api/ci/runs/<id>/fix-candidates`; hedefi `opencode` olanların hepsi (`ULAK_FIX_MAX` verilirse ilk o kadar; `ctx::sinir_ayari`); işin başında
    `özet:` satırı (kalan, düzeltilecek, hedefe göre atlananlar: `degerlendir::hedef_ozeti`);
    diğerleri "atlandı (hedef: …)". `ULAK_FIX_SCENARIO_ID` verilmişse (divan senaryo düğmesi)
@@ -34,8 +36,9 @@ CI'da `ulak degerlendir` (`degerlendir.md`) önce koşar; `ulak fix` onun kararl
       tanımlıysa ajana `NODE_EXTRA_CA_CERTS=.ulak/sirket-ca.pem` verilir (kullanıcı tanımlamadıysa).
       Zaman aşımında (`run_with_timeout`, kod `-1`) yalnızca ajan değil **süreç ağacı** sonlandırılır:
       ajan sarmalayıcıyla başlar (`opencode.cmd` → node) ve torun süreç çıktı borusunu açık tutar.
-      Windows'ta `taskkill /T /F /PID`, Unix'te ajan kendi süreç grubunda başlatılır ve gruba
-      `kill -KILL` gönderilir. Çıktı okuması süreç bittikten sonra en çok 5 sn beklenir; boru hâlâ
+      `iptal::agaci_sonlandir` kullanılır (Unix: `/proc` ile torunlar, SIGTERM sonra SIGKILL; Windows:
+      `taskkill /T /F /PID`). Ajan ayrı süreç grubunda başlatılmaz (GitLab işi grupla öldürürse o da
+      kapanır) ve iptalde kapatılmak üzere kaydedilir (`iptal.md`). Çıktı okuması süreç bittikten sonra en çok 5 sn beklenir; boru hâlâ
       açıksa o ana kadar okunan kısım kullanılır (aynı yol `ulak degerlendir` için de geçerli).
    5. Çıktı tokenlar maskelenerek `.ulak/fix/<senaryo>-ajan.log` dosyasına yazılır; ajan başarısızsa
       son 15 satır işin loguna da düşer. Son satırlardan `ULAK_OZET:` ve `ULAK_TRIAGE: {json}` alınır;
@@ -58,7 +61,10 @@ CI'da `ulak degerlendir` (`degerlendir.md`) önce koşar; `ulak fix` onun kararl
       `tags` ise `-Dcucumber.filter.tags=@a and @b` (adayın ASCII tag'leri, ASCII dışı olanlar uyarıyla
       atılır; hiç kalmazsa ada düşülür). `ULAK_FIX_VALIDATE_CMD` verilirse o komut, `validate_subst` ile
       `{senaryo}` (`^ad$`) ve `{taglar}` (tag ifadesi) yer tutucuları doldurularak. Geçti mi.
-   9. Commit (`ulak-opencode` adına), push. `ULAK_FIX_PIPELINE=senaryo` ise push'a
+   9. Commit (`divan-opencode` adına; mesaj `commit_message`: doğrulama geçtiyse `auto-fix: <ad>`,
+      geçmediyse `auto-fix (doğrulanmadı): <ad>` ve gövdede "merge etmeden önce bakın" uyarısı; ajanın
+      `ULAK_OZET`'i varsa gövdeye `Ajan özeti: …`. Token yokken MR açılamaz, branch'ten elle MR açan
+      kişi doğrulanmamış düzeltmeyi başlıktan görür), push. `ULAK_FIX_PIPELINE=senaryo` ise push'a
       `pipeline_push_options`: `-o ci.variable=ULAK_FIX_PIPELINE=on` ve senaryonun gereksinim
       kimlikleri (`FixCandidate.doors_ids`, ASCII) varsa `-o ci.variable=ULAK_TAGS=@YTET_1 and @YTET_2`,
       yoksa `-o ci.variable=ULAK_SENARYO=<ad>` (yalnızca o push'un pipeline'ına; proje değişkenini ezer).

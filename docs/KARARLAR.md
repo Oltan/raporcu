@@ -155,6 +155,78 @@ varsayımlarla uygulandı. Hepsi yapılandırmayla değiştirilebilir; yanıt ge
   hataya ait eski bağlarının parmak izini de siler. Jira bağlantı ayarları (adres, token) arayüze
   taşınmadı: tokenlar yalnızca `.env`'de.
 
+## Yarıda kalan testte koşumu ve fix'i divan üstlenir (SW-3.5, 0.2.8)
+
+- Sorun: test işi yarıda kalınca (koşumu elle sonlandırma, gece page file / bellek sorunu) GitLab
+  report ve fix işlerini hiç başlatmıyor; koşum canlı ekranda "çalışıyor" kalıyor, fix koşmuyor.
+  ulak'ın bu durumda yapabileceği bir şey yok (çalışan ulak yok).
+- Karar: GitLab pipeline webhook'u zaten geliyor (dashboard'daki pipeline durumu). Pipeline bitti
+  ya da iptal edildi olayı gelince divan o pipeline'ın hâlâ açık koşumunu "yarıda kesildi" yapar
+  (canlı ekran temizlenir, triage ve Jira koşar). Olayın iş listesinde fix işi koşmamışsa ve kalan
+  senaryo varsa, admin'in "OpenCode ile düzelt" düğmesindeki aynı yolla fix pipeline'ını kendisi
+  başlatır (koşum başına bir kez). `YARIDA_KALINCA_FIX=off` kapatır.
+- 0.2.9: `ULAK_FIX` gece `on`, gündüz `off` olarak schedule değişkeniyle değiştiriliyor. API'den
+  başlatılan pipeline schedule değişkenlerini almaz; bu yüzden divan yarıda kalan pipeline'ın kendi
+  değişkenlerine (webhook `object_attributes.variables`) bakar: `ULAK_FIX=off` ise başlatmaz,
+  başlatırsa `ULAK_*` / `UYGULAMA_*` değişkenlerini aynen aktarır (sınırlar, sürüm).
+- RUN_STALL_TIMEOUT (takılma denetimi) yerinde: webhook hiç gelmezse koşum yine o süre sonunda kapanır.
+
+## Koşum test işinde bitirilir; report işi yedek (SW-3.5, 0.2.6)
+
+- Sorun: test işi düşünce `target/allure-results` ve `.ulak/` artifact'ı yüklenmemişti (büyük
+  videolarla artifact boyut sınırı, iptal ya da zaman aşımı). report işi temiz checkout'ta hiçbir
+  şey bulamadı, `ulak upload` 422 ("sonuç yok") aldı, `ulak finish` koşmadı; koşum "çalışıyor"da kaldı.
+- Karar: sonuçlar zaten test sırasında izleyiciyle canlı gidiyor; koşum **test işinin içinde**
+  bitirilir (`ulak start` sonunda gerekirse toplu yükleme + `finish`, `.ulak/kapandi` işareti).
+  report işi yalnızca yedek: kuyruk varsa gönderir; yerelde sonuç yoksa koşumu pipeline'dan bulur
+  (yeni uç `GET /api/ci/runs/pipeline/{id}`), "çalışıyor"sa "yarıda kesildi" yapar.
+- Test işinin artifact'ı yalnızca `.ulak/` (koşum bilgisi, kuyruk): `target/allure-results` artık
+  gerekmiyor ve boyut sınırına takılıyordu. Eski yml ile de çalışır (yalnızca gereksiz büyük).
+- Uç eklemesi geriye uyumlu: eski ulak kullanmaz; yeni ulak eski divan'da 404 alır ve mesaj verir.
+  MINOR artmadı (0.2.6).
+
+## GitLab iş iptalinde testlerin durması (SW-1.8, 0.2.5)
+
+- Sorun: GitLab'da iş durdurulunca testler koşmaya devam ediyordu. Yeniden üretildi: runner iş
+  kabuğunu öldürünce ulak ve altındaki Maven/test süreçleri sahipsiz kalıyor; yalnızca bütün süreç
+  grubuna sinyal gelirse kapanıyorlar.
+- Karar: ulak hem sinyali (SIGTERM/SIGINT/SIGHUP; Windows Ctrl-C/Break/Close) hem de iş kabuğunun
+  kapanmasını (üst süreç bekçisi, 2 sn) iptal sayar; kayıtlı alt süreçlerin bütün ağacını kapatır
+  (Linux `/proc`, Windows `taskkill /T`), koşumu divan'da `interrupted` yapar, 130 ile çıkar.
+- Alt süreçler ayrı süreç grubuna alınmaz (ajan önceden alınıyordu, kaldırıldı): runner grubu
+  öldürürse hepsi kendiliğinden kapanır.
+- `ULAK_UST_SUREC_IZLE=off`: ulak bilerek kabuktan bağımsız (arka planda) koşturulacaksa.
+
+## Dışa açık raporlar: yayınlanan sürüm raporu, "inceleniyor" yok (SW-5.1, 0.2.0)
+
+- Sorunlar: ikinci denemede geçen test genel raporda görünmüyor ama "inceleniyor" sayılıyordu (kural
+  yalnızca ilk denemede geçeni doğrulanmış sayıyordu); JUnit/ortam yoklama testleri toplamı bozuyordu;
+  feature'lar ayrı koşulunca rapor da parçalanıyordu.
+- Karar:
+  - "İnceleniyor" kaldırıldı. Dışarıda yalnızca Geçti / Kaldı; tekrar denemede geçen ve flaky "Geçti".
+    Kalan testlerin ürün mü test kodu mu olduğu dışarıda ayrılmaz; ayıklamak admin'in işi (rapordan
+    çıkarma).
+  - Rapor kendiliğinden oluşmaz; admin **yayınlar**. Rapor = repo + yazılım adı + sürüm. Birden çok
+    repoyu birleştirmez (repo başına rapor).
+  - Yazılım adı yeni CI değişkeni `UYGULAMA_ADI` (sözleşmede `app_name`, 0.2.0). Aynı repo farklı
+    tag'lerle farklı yazılım/konfigürasyon olarak koşulabilir: panelde tek proje, dışarıda ayrı
+    sekme ve rapor.
+  - Feature dosyası olmayan sonuçlar dışarıda: Cucumber senaryosu değiller (0.1.2'de LLM için
+    konan ölçütle aynı).
+  - 0.2.2: yayınlanan raporda Jira anahtarı `JIRA_URL` varsa Jira'ya link (yeni sekme); raporu
+    okuyanlar aynı iç ağda. Atanan kişi yine gösterilmez. Ekip linkinde Jira linksiz kalır.
+- Sözleşme değiştiği için MINOR artırıldı (0.2.0): divan ve ulak birlikte güncellenir, 0.1.x ulak
+  409 ile reddedilir.
+
+## Dashboard'a erişim: ekip şifresi (SW-9.5, 0.2.0)
+
+- İstek: `/` dışa açık rapor sayfası olsun, dashboard "zor erişilebilir" olsun; gizli (abuk) bir
+  adres yeter mi sorusu.
+- Karar: gizli adres tek başına sınır değil (tarayıcı geçmişi, ekran görüntüsü, iletilen mesajda
+  kalır, bulan girer); `.env`'de ayrı `EKIP_SIFRESI` ile giriş. Dashboard `/panel`'e taşındı. Ekip
+  şifresi ile admin şifresi ayrı; admin oturumu ekip sayılır. Şifre verilmezse panel açık kalır
+  (geçiş kolaylığı) ve açılışta uyarı yazılır.
+
 ## Raporda Jira issue'ları ve uygulama sürümü her yerde (SW-6.2, SW-4.3, 0.1.5)
 
 - İstek: dashboard'da ve raporda (koşum sayfası, ekip linki, genel rapor linki, gece e-postası)

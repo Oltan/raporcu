@@ -21,3 +21,16 @@
 
 
 Not: `trigger_fix_pipeline(st, proje, ref, koşum, senaryo?)` — senaryo verilirse değişkenlere `ULAK_FIX_SCENARIO_ID` eklenir (senaryo sayfasındaki düğme).
+
+## Yarıda kalan test (SW-3.5, 0.2.8)
+- `pipeline_bitti_mi(durum)`: `success|failed|canceled|skipped`.
+- `yarida_kalanlari_kapat(c, proje, pipeline)`: pipeline'ın `running` koşumları yeniden sayılıp
+  `interrupted`; WARN log.
+- `fix_isi_kostu_mu(builds)`: webhook `builds` içinde `stage = fix` ve durumu
+  `success|failed|running|pending` olan iş var mı.
+- `otomatik_fix_adayi(c, proje, pipeline)`: `interrupted`, `failed+broken > 0`, branch `auto-fix/`
+  değil, `otomatik_fix_at` boş olan son koşum; bulunursa `otomatik_fix_at` yazılır (bir kez).
+- (0.2.9) `pipeline_degiskenleri(olay)`: `object_attributes.variables` (anahtar, değer).
+  `fix_kapali_miydi`: `ULAK_FIX=off` ve `ULAK_DEGERLENDIR != on`. `aktarilacak_degiskenler`: `ULAK_*`,
+  `UYGULAMA_*` (`ULAK_FIX_ONLY`, `ULAK_RUN_ID`, `ULAK_FIX_SCENARIO_ID` hariç).
+  `trigger_fix_pipeline_with(…, ek)`: ek değişkenlerle fix pipeline'ı.

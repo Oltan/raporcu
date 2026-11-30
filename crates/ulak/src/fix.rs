@@ -168,22 +168,7 @@ pub fn tail_lines(s: &str, n: usize) -> String {
 /// Süreci ve başlattığı alt süreçleri sonlandırır. Ajan çoğu zaman sarmalayıcıyla başlar
 /// (`opencode.cmd` → node): yalnızca doğrudan çocuk ölürse torun çalışmaya devam eder.
 fn kill_tree(child: &mut std::process::Child) {
-    let pid = child.id().to_string();
-    #[cfg(windows)]
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    // süreç kendi grubunun lideri olarak başlatıldı: grup = süreç ağacı
-    #[cfg(unix)]
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    crate::iptal::agaci_sonlandir(child.id());
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -207,9 +192,9 @@ fn collect(mut r: impl Read + Send + 'static, done: std::sync::mpsc::Sender<()>)
 
 /// Zaman aşımında `-1` döner ve süreç ağacı sonlandırılır.
 fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Result<(i32, String)> {
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    // ayrı süreç grubu açılmaz: runner işi süreç grubuyla öldürürse ajan da kapanır
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    crate::iptal::kaydet(child.id());
     let (tx, rx) = std::sync::mpsc::channel();
     let so = collect(child.stdout.take().unwrap(), tx.clone());
     let se = collect(child.stderr.take().unwrap(), tx);
@@ -224,6 +209,8 @@ fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Result<(i32, String)
         }
         std::thread::sleep(Duration::from_millis(200));
     };
+    crate::iptal::surerken_bekle();
+    crate::iptal::birak(child.id());
     // boruyu hâlâ tutan bir alt süreç kalmışsa sonsuza kadar beklenmez: o ana kadarki çıktı yeter
     let son = Instant::now() + Duration::from_secs(5);
     for _ in 0..2 {
@@ -375,6 +362,24 @@ fn report(c: &Ctx, run_id: i64, r: &FixResult) {
 /// `ULAK_FIX_PIPELINE=on` (şablondaki auto-fix kuralı test/report'u açar) ve filtre — senaryonun
 /// gereksinim kimlikleri (YTET) varsa `ULAK_TAGS=@YTET_1 and @YTET_2`, yoksa `ULAK_SENARYO=<ad>`.
 /// `on`/`off` iken seçenek yok (şablon hepsini koşar / hiç koşmaz).
+/// SW-7.2: auto-fix commit mesajı. Doğrulama koşusu geçmediyse başlık bunu söyler: MR açılamayan
+/// (token yok) projede branch'ten elle MR açan kişi doğrulanmamış düzeltmeyi başlıktan görür.
+/// Her iki biçim de `auto-fix` ile başlar (test projesinin merge kuralı buna bakar).
+pub fn commit_message(name: &str, passed: bool, summary: Option<&str>) -> String {
+    let mut m = if passed {
+        format!("auto-fix: {name}")
+    } else {
+        format!(
+            "auto-fix (doğrulanmadı): {name}\n\nDoğrulama koşusu geçmedi: bu değişiklik senaryoyu düzeltmiyor. \
+             Merge etmeden önce divan raporundaki düzeltme özetine bakın."
+        )
+    };
+    if let Some(s) = summary.map(str::trim).filter(|s| !s.is_empty()) {
+        m.push_str(&format!("\n\nAjan özeti: {s}"));
+    }
+    m
+}
+
 pub fn pipeline_push_options(mode: &str, cand: &FixCandidate) -> Vec<String> {
     if mode != "senaryo" {
         return vec![];
@@ -569,11 +574,19 @@ fn subst(template: &str, prompt_file: &Path, prompt: &str, shot: Option<&Path>) 
     out
 }
 
-/// `ULAK_RUN_ID` ya da test işinin kaydettiği koşum.
+/// `ULAK_RUN_ID`, test işinin kaydettiği koşum, o da yoksa (test işi yarıda kalıp artifact ve
+/// dotenv gelmediyse) bu pipeline'ın divan'daki koşumu.
 pub fn current_run(c: &Ctx) -> Option<i64> {
     env("ULAK_RUN_ID")
         .and_then(|v| v.parse().ok())
         .or_else(|| c.saved_run().map(|r| r.run_id))
+        .or_else(|| {
+            let (id, _, _) = crate::upload::pipeline_kosumu(c).ok()??;
+            say(format!(
+                "koşum bilgisi test işinden gelmedi; bu pipeline'ın koşumu #{id} divan'dan bulundu"
+            ));
+            Some(id)
+        })
 }
 
 pub fn candidates(c: &Ctx, run_id: i64) -> Result<Vec<FixCandidate>> {
@@ -736,6 +749,7 @@ pub fn fix(c: &Ctx) -> Result<i32> {
             // doğrulama koşusu
             let vcmd = validate_command(c, cand);
             let (vcode, _) = crate::runner::run_streaming(&vcmd, dir).unwrap_or((1, false));
+            crate::iptal::surerken_bekle();
             let passed = vcode == 0;
             result.validation_passed = Some(passed);
             git(
@@ -748,7 +762,7 @@ pub fn fix(c: &Ctx) -> Result<i32> {
                     "commit",
                     "-q",
                     "-m",
-                    &format!("auto-fix: {}", cand.name),
+                    &commit_message(&cand.name, passed, result.summary.as_deref()),
                 ],
             )?;
             result.diff = Some(diff);
@@ -845,6 +859,16 @@ pub fn fix(c: &Ctx) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_sw_7_2_unverified_fix_commit_is_marked() {
+        assert_eq!(commit_message("Giriş", true, None), "auto-fix: Giriş");
+        let m = commit_message("Şifremi unuttum bağlantısı", false, Some(" bağlantı uygulamada yok "));
+        assert!(m.starts_with("auto-fix (doğrulanmadı): Şifremi unuttum bağlantısı\n\n"), "{m}");
+        assert!(m.contains("Doğrulama koşusu geçmedi"), "{m}");
+        assert!(m.ends_with("Ajan özeti: bağlantı uygulamada yok"), "{m}");
+        assert!(!commit_message("x", false, Some("  ")).contains("Ajan özeti"));
+    }
 
     #[test]
     fn test_sw_7_2_prompt_echo_is_not_a_result() {

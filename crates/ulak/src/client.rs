@@ -26,8 +26,13 @@ impl Reply {
 
 impl Client {
     pub fn new(server: &str, token: &str) -> Client {
+        Self::with_timeout(server, token, Duration::from_secs(600))
+    }
+
+    /// Kısa süreli istek (ör. iptalde divan'a bildirim: iş kapanmadan bitmeli).
+    pub fn with_timeout(server: &str, token: &str, timeout: Duration) -> Client {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(600)))
+            .timeout_global(Some(timeout))
             .timeout_connect(Some(Duration::from_secs(5)))
             .http_status_as_error(false)
             // sunucu aynı makinede; sistem proxy'si kullanılmaz

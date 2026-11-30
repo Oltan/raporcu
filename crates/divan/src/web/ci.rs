@@ -10,6 +10,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use common::api::{CiInfo, FinishRequest, IngestSummary, RunCreated};
+use rusqlite::OptionalExtension;
 use serde::Deserialize;
 use std::time::Instant;
 
@@ -214,6 +215,43 @@ pub async fn finish(
         .ok_or_else(AppError::not_found)?;
     crate::hooks::after_finish(&st, id).await;
     Ok(Json(counts))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ProjeQuery {
+    pub project_id: Option<String>,
+    pub project_path: Option<String>,
+}
+
+/// SW-3.5 (0.2.6): pipeline'ın son koşumu. report işi test işinin artifact'ını (`.ulak/run.json`)
+/// bulamazsa koşumu buradan bulur ve bitirir. Proje GitLab kimliğiyle, yoksa yoluyla eşleşir.
+pub async fn pipeline_run(
+    State(st): State<AppState>,
+    Path(pipeline_id): Path<String>,
+    Query(q): Query<ProjeQuery>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let bulunan = st
+        .db
+        .read(move |c| {
+            Ok(c.query_row(
+                "SELECT r.id, r.status FROM runs r JOIN projects p ON p.id = r.project_id
+                 WHERE r.pipeline_id = ?1 AND ((?2 IS NOT NULL AND p.gitlab_id = ?2) OR (?3 IS NOT NULL AND p.path = ?3))
+                 ORDER BY r.id DESC LIMIT 1",
+                rusqlite::params![
+                    pipeline_id,
+                    q.project_id.filter(|s| !s.is_empty()),
+                    q.project_path.filter(|s| !s.is_empty())
+                ],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?)
+        })
+        .await?;
+    let (run_id, status) = bulunan.ok_or_else(AppError::not_found)?;
+    Ok(Json(
+        serde_json::json!({ "run_id": run_id, "status": status, "report_url": report_url(&st, run_id) }),
+    ))
 }
 
 /// SW-7.1: ulak fix bu listeden OpenCode hedefli senaryoları alır.

@@ -14,6 +14,7 @@ log/hata/Debug çıktısında `***` görünür (SW-9.2).
 | `ADMIN_PASSWORD_HASH` | admin_password_hash (argon2) | yok → giriş yapılamaz |
 | `GITLAB_WEBHOOK_TOKEN` | gitlab_webhook_token | yok → webhook 401 |
 | `GITLAB_URL`, `GITLAB_TOKEN` | fix pipeline tetikleme | yok |
+| `YARIDA_KALINCA_FIX` | test işi yarıda kalıp fix işi koşmadıysa fix pipeline'ını kendiliğinden başlat (`off` kapatır) | açık |
 | `MAX_UPLOAD_MB` / `MAX_ENTRY_MB` / `MAX_ZIP_ENTRIES` | yükleme sınırları | 512 / 256 / 50000 |
 | `MEMORY_TARGET_MB` | bellek hedefi (test eşiği) | 100 |
 | `SQLITE_CACHE_KIB`, `DB_READ_POOL` | SQLite önbelleği, okuma bağlantısı sayısı | 8192, 4 |

@@ -94,7 +94,7 @@ pub fn watch(c: &Ctx, run_id: i64) -> i32 {
                 backoff = (backoff * 2).min(Duration::from_secs(30));
                 if stopping {
                     say("iş bitti, gönderilemeyen dosyalar toplu yüklemeyle gönderilecek");
-                    return 0;
+                    return 1;
                 }
             } else {
                 backoff = Duration::from_secs(1);

@@ -13,7 +13,7 @@ from . import allure, defterdar, upload
 from .db import Db, now
 from .live import Broadcast, LiveStates
 
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "0.2.0"
 log = logging.getLogger("divan")
 
 
@@ -138,6 +138,18 @@ def create_app(cfg: dict) -> FastAPI:
         canli.apply(run_id, events)
         yayin.notify(run_id)
         return Response(status_code=204)
+
+    @app.get("/api/ci/runs/pipeline/{pipeline_id}", dependencies=[ci])
+    def pipeline_run(pipeline_id: str, project_id: str | None = None, project_path: str | None = None):
+        """report işi test işinin artifact'ını bulamazsa pipeline'ın son koşumu (0.2.6)."""
+        r = db.reader().execute(
+            "SELECT r.id, r.status FROM runs r JOIN projects p ON p.id = r.project_id "
+            "WHERE r.pipeline_id = ? AND ((? IS NOT NULL AND p.gitlab_id = ?) OR (? IS NOT NULL AND p.path = ?)) "
+            "ORDER BY r.id DESC LIMIT 1",
+            (pipeline_id, project_id or None, project_id or None, project_path or None, project_path or None)).fetchone()
+        if r is None:
+            raise HTTPException(404, "Bulunamadı")
+        return {"run_id": r["id"], "status": r["status"], "report_url": report_url(r["id"])}
 
     @app.post("/api/ci/runs/{run_id}/finish", dependencies=[ci])
     def finish(run_id: int, body: dict | None = None):

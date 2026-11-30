@@ -49,10 +49,10 @@ async fn test_sw_9_3_webhook_wrong_token_rejected() {
 async fn test_sw_3_6_pipeline_status_on_dashboard() {
     let app = app();
     hook(&app, "test-webhook-token", pipeline_hook("pending", "schedule")).await;
-    let (_, d) = app.get("/").await;
+    let (_, d) = app.get("/panel").await;
     assert!(d.contains("Pipeline'lar") && d.contains("#9001") && d.contains("kuyrukta"));
     hook(&app, "test-webhook-token", pipeline_hook("running", "schedule")).await;
-    let (_, d) = app.get("/").await;
+    let (_, d) = app.get("/panel").await;
     assert!(d.contains("çalışıyor"));
     assert!(log_lines("webhook alındı").iter().any(|l| l["durum"] == "running"));
 }
@@ -1279,4 +1279,115 @@ async fn test_sw_6_3_draft_prepared_even_if_jira_unreachable() {
     let d = wait_drafts(&app, 1).await;
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].1, "bekliyor");
+}
+
+#[tokio::test]
+async fn test_sw_3_5_yarida_kalan_test_pipeline_bitince_kapanir_ve_fix_baslar() {
+    let got: Arc<Mutex<Vec<(String, String, Value)>>> = Default::default();
+    async fn trigger(
+        State(g): State<Arc<Mutex<Vec<(String, String, Value)>>>>,
+        Path(p): Path<String>,
+        headers: HeaderMap,
+        Json(v): Json<Value>,
+    ) -> Json<Value> {
+        g.lock()
+            .unwrap()
+            .push((p, headers["private-token"].to_str().unwrap().to_string(), v));
+        Json(json!({ "id": 4343 }))
+    }
+    let url = spawn_fake(
+        Router::new()
+            .route("/api/v4/projects/{p}/pipeline", post(trigger))
+            .with_state(got.clone()),
+    )
+    .await;
+    let app = app_with(move |c| {
+        c.gitlab_url = Some(url);
+        c.gitlab_token = Some(divan::config::Secret::new("glpat-gizli-token"));
+    });
+    // test işi koşumu açtı, sonuçların bir kısmı geldi, sonra yarıda kaldı (iptal / page file)
+    let (st, v) = app
+        .ci_json(
+            "/api/ci/runs/start",
+            json!({ "project_id": "55", "project_path": "ekip/javafx", "branch": "main", "pipeline_id": "9001", "expected": [] }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let id = v["run_id"].as_i64().unwrap();
+    let (st, b) = app
+        .ci_post(&format!("/api/ci/runs/{id}/upload"), "application/zip", zip_dir(&sample_dir()))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(run_json(&app, id).await["kosum"]["status"], "running");
+    // pipeline iptal edildi: report ve fix işleri hiç koşmadı
+    let mut h = pipeline_hook("canceled", "schedule");
+    // gece schedule'ının kendi değişkenleri: fix açık; bunlar başlatılan fix pipeline'ına aktarılır
+    h["object_attributes"]["variables"] = json!([
+        { "key": "ULAK_FIX", "value": "on" },
+        { "key": "ULAK_FIX_MAX", "value": "5" },
+        { "key": "UYGULAMA_SURUMU", "value": "2.1.0" },
+        { "key": "BASKA", "value": "x" }
+    ]);
+    h["builds"] = json!([
+        { "name": "test", "stage": "test", "status": "canceled" },
+        { "name": "report", "stage": "report", "status": "canceled" },
+        { "name": "fix", "stage": "fix", "status": "canceled" }
+    ]);
+    assert_eq!(hook(&app, "test-webhook-token", h.clone()).await, StatusCode::OK);
+    settle().await;
+    let run = run_json(&app, id).await;
+    assert_eq!(run["kosum"]["status"], "interrupted", "koşum 'çalışıyor'da kalmaz");
+    assert!(run["kosum"]["total"].as_i64().unwrap() > 0, "gelen sonuçlar duruyor");
+    let g = got.lock().unwrap().clone();
+    assert_eq!(g.len(), 1, "fix pipeline'ı kendiliğinden başlatıldı");
+    let vars = g[0].2["variables"].as_array().unwrap();
+    assert!(vars.iter().any(|v| v["key"] == "ULAK_FIX_ONLY" && v["value"] == "true"));
+    assert!(vars
+        .iter()
+        .any(|v| v["key"] == "ULAK_RUN_ID" && v["value"] == id.to_string().as_str()));
+    for (k, val) in [("ULAK_FIX", "on"), ("ULAK_FIX_MAX", "5"), ("UYGULAMA_SURUMU", "2.1.0")] {
+        assert!(vars.iter().any(|v| v["key"] == k && v["value"] == val), "{k} aktarıldı");
+    }
+    assert!(!vars.iter().any(|v| v["key"] == "BASKA"), "ilgisiz değişken aktarılmaz");
+    assert!(!log_lines("fix pipeline'ı kendiliğinden başlatıldı").is_empty());
+    // aynı olay tekrar gelirse ikinci kez başlatılmaz
+    hook(&app, "test-webhook-token", h).await;
+    settle().await;
+    assert_eq!(got.lock().unwrap().len(), 1);
+    // fix işi koştuysa (normal bitiş) başlatılmaz
+    let mut h2 = pipeline_hook("failed", "schedule");
+    h2["object_attributes"]["id"] = json!(9002);
+    h2["builds"] = json!([{ "name": "fix", "stage": "fix", "status": "success" }]);
+    let (_, v2) = app
+        .ci_json(
+            "/api/ci/runs/start",
+            json!({ "project_id": "55", "project_path": "ekip/javafx", "branch": "main", "pipeline_id": "9002", "expected": [] }),
+        )
+        .await;
+    let id2 = v2["run_id"].as_i64().unwrap();
+    app.ci_post(&format!("/api/ci/runs/{id2}/upload"), "application/zip", zip_dir(&sample_dir()))
+        .await;
+    hook(&app, "test-webhook-token", h2).await;
+    settle().await;
+    assert_eq!(run_json(&app, id2).await["kosum"]["status"], "interrupted");
+    assert_eq!(got.lock().unwrap().len(), 1, "fix işi koşmuş pipeline için tekrar başlatılmaz");
+    // gündüz schedule'ı ULAK_FIX=off: yarıda kalsa da fix başlatılmaz (koşum yine kapanır)
+    let (_, v3) = app
+        .ci_json(
+            "/api/ci/runs/start",
+            json!({ "project_id": "55", "project_path": "ekip/javafx", "branch": "main", "pipeline_id": "9003", "expected": [] }),
+        )
+        .await;
+    let id3 = v3["run_id"].as_i64().unwrap();
+    app.ci_post(&format!("/api/ci/runs/{id3}/upload"), "application/zip", zip_dir(&sample_dir()))
+        .await;
+    let mut h3 = pipeline_hook("canceled", "schedule");
+    h3["object_attributes"]["id"] = json!(9003);
+    h3["object_attributes"]["variables"] = json!([{ "key": "ULAK_FIX", "value": "off" }]);
+    h3["builds"] = json!([{ "name": "test", "stage": "test", "status": "canceled" }]);
+    hook(&app, "test-webhook-token", h3).await;
+    settle().await;
+    assert_eq!(run_json(&app, id3).await["kosum"]["status"], "interrupted");
+    assert_eq!(got.lock().unwrap().len(), 1, "ULAK_FIX=off olan pipeline için fix başlatılmaz");
+    assert!(!log_lines("ULAK_FIX=off: yarıda kalsa da fix başlatılmaz").is_empty());
 }

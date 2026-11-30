@@ -162,6 +162,7 @@ açık bir mesajla düşürür.
 | `ULAK_OPENCODE_AGENT` | CI değişkeni (isteğe bağlı), varsayılan `fix` | `.opencode/agents/<ad>.md` ajan adı |
 | `ULAK_OPENCODE_MODEL` | CI değişkeni (isteğe bağlı) | `saglayici/model`; ajandaki ve `opencode.json`'daki modeli ezer |
 | `ULAK_OPENCODE_BIN` | CI değişkeni (isteğe bağlı), varsayılan `opencode` | Windows'ta gerçek `opencode.exe` yolu |
+| `ULAK_UST_SUREC_IZLE` | CI değişkeni (isteğe bağlı), varsayılan açık | GitLab işi iptal edilince (iş kabuğu kapanınca) ulak testleri ve alt süreçleri kapatır, koşumu "yarıda kesildi" yapar; `off` yalnızca bu bekçiyi kapatır (sinyal yine yakalanır) |
 | `VLLM_BASE_URL`, `VLLM_API_KEY`, `VLLM_MODEL`, `TESTFX_MCP_JAR` | runner ortamı ya da CI değişkeni | OpenCode + vLLM (SW-7.6) |
 | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | runner ortamı ya da CI değişkeni | Claude Code + vLLM (ağ geçidi üzerinden), `docs/KOD_AJANI_VLLM.md` |
 

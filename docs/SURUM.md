@@ -56,3 +56,13 @@ Java eklentisinin (`eklentiler/java/pom.xml`) kendi sürümü vardır ve yalnız
 | `v0.1.3` | `a3bf310` | uygulama sürümü raporda (migration 0007); `@ABC-123` Jira tag'leri, başlık/durum Jira'dan (0008); değerlendir/fix sınırı varsayılan sınırsız, değişken adı toleranslı; geçiş rehberi (ikililer `deaf05e`'de derlendi, kod aynı) |
 | `v0.1.4` | `34d5f78` | elle Jira bağlama (senaryo sayfası, aynı hataya sonraki koşumlarda taşınır); auto-fix pipeline'ında build → test → report kendiliğinden (`ULAK_FIX_PIPELINE: senaryo`) |
 | `v0.1.5` | `1943142` | uygulama sürümü dashboard'da ayrı sütun ve her raporda (yoksa `—`, boşsa pom'daki); raporda, ekip/genel linkinde ve e-postada bağlı Jira issue'ları |
+| `v0.2.0` | `2aaa66d` | ⚠ sözleşme (`UYGULAMA_ADI`). `/` dışa açık: admin'in yayınladığı yazılım + sürüm raporları (koşumlar birleşir, "inceleniyor" yok, JUnit/yoklama testleri dışarıda); dashboard `/panel` ve `EKIP_SIFRESI`; dashboard'da bütün feature'lar |
+| `v0.2.1` | `7e6648a` | sekme başlığına sızan script etiketi kaldırıldı (dashboard, self-healing); ulak fix doğrulanmayan düzeltmeyi `auto-fix (doğrulanmadı): …` başlığıyla commit'ler |
+| `v0.2.2` | `84bddd8` | dışa açık raporda Jira anahtarı Jira'ya link; dağılım kartında lejant halkanın yanında; ana sayfada rapor satırı tıklanınca açılır |
+| `v0.2.3` | `d522481` | dışa açık test ayrıntısı sayfasında Jira issue'ları ve Jira linki; açılır kart başlıklarında ok hizası |
+| `v0.2.4` | `b8b8242` | dışa açık raporda dağılımın yanında "Feature bazında başarı" tablosu (sürüm, son koşum çubuğu, geçti, kaldı, başarı oranı) |
+| `v0.2.5` | `1afca34` | GitLab işi iptal edilince ulak testleri ve alt süreçleri kapatır, koşum "yarıda kesildi" olur |
+| `v0.2.6` | `8fdf4fb` | koşum test işinde bitirilir; artifact gelmezse report işi koşumu pipeline'dan bulur (422 ve "çalışıyor"da kalma yok); test işinin artifact'ı yalnızca `.ulak/` |
+| `v0.2.7` | `e9a97ba` | test işi yarıda kalınca fix işi (değerlendir/fix) de koşumu pipeline'dan bulur |
+| `v0.2.8` | `e43d28e` | test yarıda kalınca pipeline webhook'uyla divan koşumu "yarıda kesildi" yapar, fix işi koşmadıysa fix pipeline'ını başlatır (migration 0010) |
+| `v0.2.9` | `15d7d97` | yarıda kalan pipeline'da `ULAK_FIX=off` (gündüz schedule'ı) ise fix başlatılmaz; başlatılırsa `ULAK_*`/`UYGULAMA_*` değişkenleri aktarılır |

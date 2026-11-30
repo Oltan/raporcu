@@ -86,9 +86,103 @@ pub fn agent() -> ureq::Agent {
         .into()
 }
 
+/// GitLab'ın bitti saydığı pipeline durumları.
+pub fn pipeline_bitti_mi(status: &str) -> bool {
+    matches!(status, "success" | "failed" | "canceled" | "skipped")
+}
+
+/// SW-3.5 (0.2.8): pipeline bitti ya da iptal edildi ama koşumu hâlâ "çalışıyor": test işi yarıda
+/// kalmış (iptal, makine/bellek sorunu) ve report işi hiç koşmamış. Koşum "yarıda kesildi" yapılır.
+/// Dönen: kapatılan koşumlar.
+pub fn yarida_kalanlari_kapat(c: &Connection, project_id: i64, pipeline_id: &str) -> Result<Vec<i64>> {
+    let mut st = c.prepare("SELECT id FROM runs WHERE project_id = ?1 AND pipeline_id = ?2 AND status = 'running'")?;
+    let ids: Vec<i64> = st
+        .query_map(params![project_id, pipeline_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in &ids {
+        crate::defterdar::recompute_run(c, *id)?;
+        crate::defterdar::finish_run(c, *id, "interrupted")?;
+        tracing::warn!(
+            run_id = id,
+            pipeline_id,
+            "pipeline bitti ama koşum açıktı: yarıda kesildi olarak kapatıldı"
+        );
+    }
+    Ok(ids)
+}
+
+/// Webhook `object_attributes.variables`: pipeline'ın kendi değişkenleri (Run pipeline formu,
+/// schedule, API). Proje CI değişkenleri burada yoktur (onları GitLab her pipeline'a zaten verir).
+pub fn pipeline_degiskenleri(v: &Value) -> Vec<(String, String)> {
+    v["object_attributes"]["variables"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| Some((x["key"].as_str()?.to_string(), x["value"].as_str().unwrap_or("").to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Yarıda kalan pipeline'da fix kapalı mıydı (ör. gündüz schedule'ı `ULAK_FIX=off`): değerlendirme de
+/// istenmemişse fix pipeline'ı başlatılmaz.
+pub fn fix_kapali_miydi(degiskenler: &[(String, String)]) -> bool {
+    let al = |k: &str| degiskenler.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str());
+    al("ULAK_FIX") == Some("off") && al("ULAK_DEGERLENDIR") != Some("on")
+}
+
+/// Başlatılan fix pipeline'ına aynen aktarılacak olanlar: `ULAK_*` (fix/değerlendirme ayarları ve
+/// sınırları) ve `UYGULAMA_*`; fix pipeline'ının kendi anahtarları hariç.
+pub fn aktarilacak_degiskenler(degiskenler: &[(String, String)]) -> Vec<(String, String)> {
+    degiskenler
+        .iter()
+        .filter(|(k, _)| k.starts_with("ULAK_") || k.starts_with("UYGULAMA_"))
+        .filter(|(k, _)| !matches!(k.as_str(), "ULAK_FIX_ONLY" | "ULAK_RUN_ID" | "ULAK_FIX_SCENARIO_ID"))
+        .cloned()
+        .collect()
+}
+
+/// Fix işi bu pipeline'da koştu mu (webhook `builds`: `fix` aşamasında success/failed/running olan iş).
+pub fn fix_isi_kostu_mu(builds: &Value) -> bool {
+    builds.as_array().is_some_and(|b| {
+        b.iter()
+            .any(|j| j["stage"] == "fix" && matches!(j["status"].as_str(), Some("success" | "failed" | "running" | "pending")))
+    })
+}
+
+/// Yarıda kalan ve kalan senaryosu olan, fix'i henüz kendiliğinden başlatılmamış koşum: (run_id,
+/// GitLab proje kimliği ya da yolu, branch). Bulunursa bir daha başlatılmasın diye işaretlenir.
+pub fn otomatik_fix_adayi(c: &Connection, project_id: i64, pipeline_id: &str) -> Result<Option<(i64, String, String)>> {
+    let aday: Option<(i64, Option<String>, String, String)> = c
+        .query_row(
+            "SELECT r.id, p.gitlab_id, p.path, r.branch FROM runs r JOIN projects p ON p.id = r.project_id
+             WHERE r.project_id = ?1 AND r.pipeline_id = ?2 AND r.status = 'interrupted'
+               AND r.otomatik_fix_at IS NULL AND r.failed + r.broken > 0 AND r.branch NOT LIKE 'auto-fix/%'
+             ORDER BY r.id DESC LIMIT 1",
+            params![project_id, pipeline_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?;
+    let Some((id, gid, path, branch)) = aday else { return Ok(None) };
+    c.execute("UPDATE runs SET otomatik_fix_at = ?2 WHERE id = ?1", params![id, now()])?;
+    Ok(Some((id, gid.unwrap_or(path), branch)))
+}
+
 /// SW-7.4: yalnızca fix işini çalıştıran pipeline tetikler.
 /// `scenario_id` verilirse fix işi yalnızca o senaryoyu düzeltir (`ULAK_FIX_SCENARIO_ID`).
 pub fn trigger_fix_pipeline(st: &AppState, project_gitlab_id: &str, git_ref: &str, run_id: i64, scenario_id: Option<i64>) -> Result<Value> {
+    trigger_fix_pipeline_with(st, project_gitlab_id, git_ref, run_id, scenario_id, &[])
+}
+
+/// `ek`: yarıda kalan pipeline'dan aktarılan değişkenler (`aktarilacak_degiskenler`).
+pub fn trigger_fix_pipeline_with(
+    st: &AppState,
+    project_gitlab_id: &str,
+    git_ref: &str,
+    run_id: i64,
+    scenario_id: Option<i64>,
+    ek: &[(String, String)],
+) -> Result<Value> {
     let (Some(base), Some(token)) = (&st.cfg.gitlab_url, &st.cfg.gitlab_token) else {
         bail!("GitLab bağlantısı ayarlı değil (GITLAB_URL, GITLAB_TOKEN)");
     };
@@ -99,6 +193,9 @@ pub fn trigger_fix_pipeline(st: &AppState, project_gitlab_id: &str, git_ref: &st
     ];
     if let Some(sid) = scenario_id {
         vars.push(serde_json::json!({ "key": "ULAK_FIX_SCENARIO_ID", "value": sid.to_string() }));
+    }
+    for (k, v) in ek {
+        vars.push(serde_json::json!({ "key": k, "value": v }));
     }
     let body = serde_json::json!({ "ref": git_ref, "variables": vars });
     let secrets = st.cfg.secrets();

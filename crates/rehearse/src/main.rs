@@ -347,6 +347,19 @@ fn main() -> Result<()> {
         st == 200 && ver.code == 0,
         format!("{st} {}", ver.text),
     );
+    // 0.2.0 sözleşmesi değişti: 0.1.x ulak reddedilir (iş 2 koduyla düşer, yeni ulak indirilir)
+    let auth = format!("Bearer {TOKEN}");
+    let (eski, _, govde) = get_with(
+        &format!("{}/api/ci/ping", server.url()),
+        &[("authorization", auth.as_str()), ("x-ulak-version", "0.1.5")],
+    )?;
+    let govde = String::from_utf8_lossy(&govde).to_string();
+    ck.check(
+        "SW-10.9",
+        "eski MINOR (0.1.x) ulak sunucuda reddedilir, mesaj yeni ulak'ın adresini verir",
+        eski == 409 && govde.contains("/api/tools/ulak"),
+        format!("{eski} {govde}"),
+    );
 
     println!("\n-- Ön kontrol");
     let pf = s.run(&["preflight"])?;
@@ -478,13 +491,27 @@ fn main() -> Result<()> {
         println!("  [ATLANDI] SW-1.2  xvfb-run yok");
     }
 
-    println!("\n-- Report işi: upload + finish");
-    let up = s.run(&["upload"])?;
     let env_file = std::fs::read_to_string(proj.join("ulak.env")).unwrap_or_default();
     ck.check(
         "SW-5.4",
-        "rapor linki yükleme çıktısında ve ulak.env'de",
-        up.code == 0 && up.text.contains(&format!("Rapor: {}/runs/{run_id}", server.url())) && env_file.contains("ULAK_REPORT_URL="),
+        "rapor linki test işinin çıktısında ve ulak.env'de",
+        out.contains(&format!("Rapor: {}/runs/{run_id}", server.url())) && env_file.contains("ULAK_REPORT_URL="),
+        &out,
+    );
+    let kosum = get_json(&format!("{}/api/runs/{run_id}", server.url()))?;
+    ck.check(
+        "SW-3.5",
+        "koşum test işinde bitirilir (test düşse de; report işine ve artifact'a bağlı değil)",
+        kosum["kosum"]["status"] == "finished" && out.contains("koşum finished"),
+        kosum["kosum"]["status"].to_string(),
+    );
+
+    println!("\n-- Report işi: upload + finish (yedek)");
+    let up = s.run(&["upload"])?;
+    ck.check(
+        "SW-3.5",
+        "report işi: test işinde bitirilen koşum tekrar gönderilmez",
+        up.code == 0 && up.text.contains("yapılacak bir şey yok"),
         &up.text,
     );
     ck.check(
@@ -605,6 +632,9 @@ fn main() -> Result<()> {
     );
 
     senaryo_filtresi(&mut ck, &server, &ulak_path, root)?;
+    #[cfg(unix)]
+    is_iptali(&mut ck, &server, &ulak_path, root)?;
+    artifact_kurtarma(&mut ck, &server, &ulak_path, root)?;
     extra_steps(&mut ck, &server, &ulak_path, root)?;
 
     server.stop();
@@ -724,6 +754,159 @@ fn sh(dir: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&o.stdout).to_string())
 }
 
+/// SW-3.5: test işinin artifact'ı (`.ulak/`, `target/allure-results`) report işine gelmedi; report işi
+/// temiz checkout'ta koşumu pipeline'dan bulur. Koşum hâlâ "çalışıyor"sa "yarıda kesildi" yapar.
+fn artifact_kurtarma(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Result<()> {
+    println!("\n-- report işi: test işinin artifact'ı yok");
+    let test = project_copy(root, "proje-artifactsiz-test")?;
+    let mut t = Ulak::new(ulak, &test, &server.url());
+    t.set("CI_PIPELINE_ID", "9191")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949");
+    // test işi koşumu açtı, sonra yarıda kaldı (ulak bitiremedi)
+    let o = t.run(&["start", "--no-tests"])?;
+    let rid = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(test.join(".ulak/run.json"))?)?["run_id"]
+        .as_i64()
+        .unwrap_or(0);
+    // report işi: temiz checkout, artifact yok
+    let rapor = project_copy(root, "proje-artifactsiz-rapor")?;
+    let mut r = Ulak::new(ulak, &rapor, &server.url());
+    r.set("CI_PIPELINE_ID", "9191")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949");
+    let up = r.run(&["upload"])?;
+    let fin = r.run(&["finish"])?;
+    let run = get_json(&format!("{}/api/runs/{rid}", server.url()))?;
+    ck.check(
+        "SW-3.5",
+        "artifact yoksa report işi koşumu pipeline'dan bulur ve 'yarıda kesildi' yapar (422 yerine)",
+        o.code == 0
+            && rid > 0
+            && up.code == 0
+            && fin.code == 0
+            && up.text.contains(&format!("koşum #{rid} divan'da bulundu"))
+            && run["kosum"]["status"] == "interrupted",
+        format!("{} / {} / {}", up.text, fin.text, run["kosum"]["status"]),
+    );
+    // fix işi de (değerlendirme) koşumu test işinden almadan bulur
+    let fixdir = project_copy(root, "proje-artifactsiz-fix")?;
+    let mut f = Ulak::new(ulak, &fixdir, &server.url());
+    f.set("CI_PIPELINE_ID", "9191")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949")
+        .set("ULAK_FIX_AGENT", "opencode")
+        .set("ULAK_OPENCODE_BIN", "yok-boyle-bir-ajan");
+    let d = f.run(&["degerlendir"])?;
+    ck.check(
+        "SW-3.5",
+        "fix işi: test işinden koşum bilgisi gelmese de pipeline'ın koşumu bulunur",
+        d.text.contains(&format!("koşumu #{rid} divan'dan bulundu")),
+        &d.text,
+    );
+    // hiç koşum yoksa açık mesaj
+    let bos = project_copy(root, "proje-artifactsiz-bos")?;
+    let mut b = Ulak::new(ulak, &bos, &server.url());
+    b.set("CI_PIPELINE_ID", "9292")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949");
+    let up = b.run(&["upload"])?;
+    ck.check(
+        "SW-3.5",
+        "ne artifact ne koşum varsa report işi anlaşılır mesajla düşer",
+        up.code == 1 && up.text.contains("test işinden sonuç gelmedi"),
+        &up.text,
+    );
+    Ok(())
+}
+
+/// SW-1.8: GitLab işi iptal edince runner iş kabuğunu öldürür; ulak bunu anlayıp testleri (ve
+/// torunlarını) kapatmalı, koşumu "yarıda kesildi" yapmalı. Kabuk SIGKILL ile öldürülür: ulak'a sinyal gitmez.
+#[cfg(unix)]
+fn is_iptali(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Result<()> {
+    println!("\n-- GitLab iş iptali: iş kabuğu öldürülür");
+    let proj = project_copy(root, "proje-iptal")?;
+    let u = Ulak::new(ulak, &proj, &server.url());
+    // örnek sonuçlar 4 sn arayla: test uzun sürer
+    let komut = fake_cmd(&sample_dir(), 4000, &root.join("env-iptal.json"), "");
+    let mut kabuk = std::process::Command::new("sh");
+    kabuk
+        .args(["-c", &format!("\"{}\" start", ulak.display())])
+        .current_dir(&proj)
+        .env("ULAK_TEST_COMMAND", &komut)
+        .env("ULAK_FORCE_MAVEN_ARGS", "1")
+        .env("ULAK_XVFB", "off")
+        .env("CI_PROJECT_PATH", "prova/iptal")
+        .env("CI_PROJECT_ID", "4848")
+        .stdout(std::fs::File::create(root.join("iptal.log"))?)
+        .stderr(std::process::Stdio::null());
+    for (k, v) in &u.env {
+        if k != "CI_PROJECT_PATH" && k != "CI_PROJECT_ID" {
+            kabuk.env(k, v);
+        }
+    }
+    let mut kabuk = kabuk.spawn()?;
+    // koşum açılıp testler başlayana kadar
+    let mut rid = 0;
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if let Ok(t) = std::fs::read_to_string(proj.join(".ulak/run.json")) {
+            rid = serde_json::from_str::<serde_json::Value>(&t)?["run_id"].as_i64().unwrap_or(0);
+            if rid > 0 && sahte_test_kosuyor(&proj) {
+                break;
+            }
+        }
+    }
+    let _ = kabuk.kill();
+    let _ = kabuk.wait();
+    let mut kapandi = false;
+    for _ in 0..75 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if !sahte_test_kosuyor(&proj) && !surec_var(&format!("{} start", ulak.display()), &proj) {
+            kapandi = true;
+            break;
+        }
+    }
+    let run = get_json(&format!("{}/api/runs/{rid}", server.url()))?;
+    ck.check(
+        "SW-1.8",
+        "iş kabuğu öldürülünce ulak testleri kapatır ve çıkar (sahipsiz test kalmaz)",
+        rid > 0 && kapandi,
+        format!("koşum {rid}, kapandı: {kapandi}"),
+    );
+    ck.check(
+        "SW-1.8",
+        "iptal edilen koşum divan'da 'yarıda kesildi'",
+        run["kosum"]["status"] == "interrupted",
+        format!(
+            "{} · {}",
+            run["kosum"]["status"],
+            std::fs::read_to_string(root.join("iptal.log")).unwrap_or_default()
+        ),
+    );
+    Ok(())
+}
+
+/// Bu projenin çalışma klasöründe koşan sahte test süreci var mı (`/proc/*/cwd`).
+#[cfg(unix)]
+fn sahte_test_kosuyor(proj: &Path) -> bool {
+    surec_var("fake-tests", proj)
+}
+
+#[cfg(unix)]
+fn surec_var(parca: &str, proj: &Path) -> bool {
+    let hedef = std::fs::canonicalize(proj).unwrap_or_else(|_| proj.to_path_buf());
+    std::fs::read_dir("/proc")
+        .map(|rd| {
+            rd.flatten().any(|e| {
+                let cmd = std::fs::read(e.path().join("cmdline")).unwrap_or_default();
+                let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
+                let durum = std::fs::read_to_string(e.path().join("stat")).unwrap_or_default();
+                cmd.contains(parca) && !durum.contains(") Z ") && std::fs::read_link(e.path().join("cwd")).is_ok_and(|c| c == hedef)
+            })
+        })
+        .unwrap_or(false)
+}
+
 /// SW-7.2: auto-fix pipeline'ı (`ulak fix` push'ta `ULAK_SENARYO` verir): `ulak start` yalnızca o
 /// senaryoyu bekler ve Maven'a ad filtresi verir; features.txt ve ULAK_TAGS kullanılmaz.
 fn senaryo_filtresi(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Result<()> {
@@ -738,7 +921,8 @@ fn senaryo_filtresi(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) 
         .set("CI_COMMIT_BRANCH", "auto-fix/run-1-yanlis-sifre")
         .set("CI_PROJECT_PATH", "prova/senaryo")
         .set("CI_PROJECT_ID", "4646")
-        .set("UYGULAMA_SURUMU", "9.9.9");
+        .set("UYGULAMA_SURUMU", "9.9.9")
+        .set("UYGULAMA_ADI", "Kontrol Yazılımı");
     let o = s.run(&["start"])?;
     let rid = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(proj.join(".ulak/run.json"))?)?["run_id"]
         .as_i64()
@@ -751,13 +935,20 @@ fn senaryo_filtresi(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) 
         run["kosum"].to_string(),
     );
     ck.check(
+        "SW-5.1",
+        "UYGULAMA_ADI koşumla divan'a gider (dışa açık rapor yazılım adı + sürüm başına)",
+        run["kosum"]["app_name"] == "Kontrol Yazılımı",
+        run["kosum"]["app_name"].to_string(),
+    );
+    ck.check(
         "SW-4.3",
-        "ulak start logunda uygulama sürümü ve kaynağı",
-        o.text.contains("uygulama sürümü: 9.9.9 (UYGULAMA_SURUMU)"),
+        "ulak start logunda yazılım adı, uygulama sürümü ve kaynağı",
+        o.text
+            .contains("yazılım: Kontrol Yazılımı · uygulama sürümü: 9.9.9 (UYGULAMA_SURUMU)"),
         o.text.lines().find(|l| l.contains("uygulama sürümü")).unwrap_or("satır yok"),
     );
     let (_, sayfa) = rehearse::get(&format!("{}/runs/{rid}", server.url()))?;
-    let (_, pano) = rehearse::get(&format!("{}/", server.url()))?;
+    let (_, pano) = rehearse::get(&format!("{}/panel", server.url()))?;
     ck.check(
         "SW-4.3",
         "CI değişkenindeki uygulama sürümü dashboard'da ve koşum sayfasında görünür",
@@ -900,6 +1091,13 @@ fn extra_steps(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Re
         diff.contains("#girisButonu") && !diff.contains("pom.xml"),
         &diff,
     );
+    let baslik = sh(&bare, &["log", "-1", "--all", "--format=%s"]).unwrap_or_default();
+    ck.check(
+        "SW-7.2",
+        "doğrulanan düzeltmenin commit başlığı işaretsiz",
+        baslik.trim().starts_with("auto-fix: "),
+        &baslik,
+    );
     let (_, html) = get(&format!("{}/runs/{run_id}", server.url()))?;
     ck.check(
         "SW-4.4",
@@ -936,6 +1134,13 @@ fn extra_steps(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Re
         "doğrulama geçmezse Draft MR",
         mrv["title"].as_str().unwrap_or("").starts_with("Draft:"),
         format!("{}\n{mr}", o.text),
+    );
+    let baslik = sh(&bare, &["log", "-1", "--all", "--format=%s"]).unwrap_or_default();
+    ck.check(
+        "SW-7.2",
+        "doğrulama geçmezse commit başlığı \"auto-fix (doğrulanmadı)\"",
+        baslik.trim().starts_with("auto-fix (doğrulanmadı): "),
+        &baslik,
     );
     ck.check(
         "SW-7.2",

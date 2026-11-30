@@ -43,9 +43,14 @@ pub struct Config {
 
     pub ci_api_token: Option<Secret>,
     pub admin_password_hash: Option<Secret>,
+    /// Ekip paneli şifresi (dashboard, koşum ve senaryo sayfaları). Yoksa panel girişsiz açık.
+    pub ekip_sifresi: Option<Secret>,
     pub gitlab_webhook_token: Option<Secret>,
     pub gitlab_url: Option<String>,
     pub gitlab_token: Option<Secret>,
+    /// Test işi yarıda kalıp (iptal, çökme) pipeline'ın fix işi koşmadıysa divan fix pipeline'ını
+    /// kendisi başlatır (`YARIDA_KALINCA_FIX`, varsayılan açık; `off` kapatır). GITLAB_URL/TOKEN gerekir.
+    pub yarida_kalinca_fix: bool,
 
     pub max_upload_bytes: u64,
     pub max_entry_bytes: u64,
@@ -124,9 +129,11 @@ impl Config {
             public_url: public_url.trim_end_matches('/').to_string(),
             ci_api_token: var("CI_API_TOKEN").map(Secret),
             admin_password_hash: var("ADMIN_PASSWORD_HASH").map(Secret),
+            ekip_sifresi: var("EKIP_SIFRESI").map(Secret),
             gitlab_webhook_token: var("GITLAB_WEBHOOK_TOKEN").map(Secret),
             gitlab_url: var("GITLAB_URL").map(|u| u.trim_end_matches('/').to_string()),
             gitlab_token: var("GITLAB_TOKEN").map(Secret),
+            yarida_kalinca_fix: var("YARIDA_KALINCA_FIX").as_deref() != Some("off"),
             max_upload_bytes: parse::<u64>("MAX_UPLOAD_MB", 512)? * 1024 * 1024,
             max_entry_bytes: parse::<u64>("MAX_ENTRY_MB", 256)? * 1024 * 1024,
             max_zip_entries: parse("MAX_ZIP_ENTRIES", 50_000)?,
@@ -187,8 +194,10 @@ impl Config {
             public_url: "http://divan.test".into(),
             ci_api_token: Some(Secret::new("test-ci-token")),
             admin_password_hash: None,
+            ekip_sifresi: None,
             gitlab_webhook_token: Some(Secret::new("test-webhook-token")),
             gitlab_url: None,
+            yarida_kalinca_fix: true,
             gitlab_token: None,
             max_upload_bytes: 512 * 1024 * 1024,
             max_entry_bytes: 256 * 1024 * 1024,
@@ -234,6 +243,7 @@ impl Config {
             &self.gitlab_webhook_token,
             &self.jira_token,
             &self.admin_password_hash,
+            &self.ekip_sifresi,
         ]
         .into_iter()
         .flatten()

@@ -1,7 +1,8 @@
 # ulak/src/main.rs
 
 **Amaç:** CI aracının komut satırı. CI şablonu yalnızca bu alt komutları çağırır. Çıkış kodu
-alt komutun döndürdüğüdür; beklenmeyen hata `[ulak] HATA: …` + çıkış 1.
+alt komutun döndürdüğüdür; beklenmeyen hata `[ulak] HATA: …` + çıkış 1. Her alt komutun başında
+`iptal::kur()` (GitLab iş iptali, `iptal.md`); iptalde çıkış 130.
 
 | Alt komut | Seçenekler | Ne yapar |
 |-----------|-----------|----------|
@@ -15,4 +16,4 @@ alt komutun döndürdüğüdür; beklenmeyen hata `[ulak] HATA: …` + çıkış
 | `--version` | | sürüm |
 
 ## Python karşılığı
-`argparse` alt komutları; `sys.exit(kod)`. Çıkış kodları (0, 1, 2 sürüm, 3 bellek, 4 oturum) CI davranışını belirler, aynı kalmalı.
+`argparse` alt komutları; `sys.exit(kod)`. Çıkış kodları (0, 1, 2 sürüm, 3 bellek, 4 oturum, 130 iptal) CI davranışını belirler, aynı kalmalı.
