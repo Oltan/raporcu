@@ -3,8 +3,14 @@
 **Amaç:** `ulak upload` (SW-2.1, 2.6, 5.4) ve `ulak finish` (SW-3.5).
 
 ## upload
-1. `run.json` varsa run_id ile çıktı. Sonuç klasörü yoksa UYARI (yine de boş zip gönderilir;
-   sunucu 422 + "Allure eklentisi" mesajı döner).
+0. (0.2.6) `.ulak/kapandi` varsa (koşum test işinde `ulak start` tarafından gönderilip bitirildi):
+   kuyruk varsa `--resume` gibi gönderir, yoksa "yapılacak bir şey yok", çıkış 0.
+   Yerelde ne `*-result.json` ne kuyruk varsa (test işinin artifact'ı gelmedi ya da test işi koşumu
+   bitiremeden düştü) 422 almak yerine `artifact_yok`: `GET /api/ci/runs/pipeline/<CI_PIPELINE_ID>
+   ?project_path=&project_id=` ile koşum bulunur, `run.json` yazılır; koşum `running` ise
+   `finish interrupted` ("test işi yarıda kalmış"), değilse "zaten bitmiş"; ikisinde de
+   `.ulak/kapandi`, çıkış 0. Bulunamazsa (404) "test işinden sonuç gelmedi …", çıkış 1.
+1. `run.json` varsa run_id ile çıktı. Sonuç klasörü yoksa UYARI.
 2. `zip_results`: klasördeki dosyalar ada göre sıralı `allure-results/<ad>` olarak; `.json`/`.txt`
    deflate, diğerleri (görüntü, video) stored. `.ulak/sonuclar-<uuid>.zip`.
 3. Hedef: `run.json` varsa `POST /api/ci/runs/<id>/upload` (canlı koşumun son toplu zip'i,
@@ -21,7 +27,7 @@ Kuyruktaki her `.json` (ada göre sıralı) için kaydedilen hedefe zip gönderi
 silinir. Kuyruk boşsa "gönderilecek sonuç yok". Birisi başarısızsa çıkış 1.
 
 ## finish [--status]
-`run.json` yoksa atlanır (0). `POST /api/ci/runs/<id>/finish`; başarıda "koşum finished: N
+`.ulak/kapandi` varsa atlanır ("koşum zaten bitirildi", 0). `run.json` yoksa atlanır (0). `POST /api/ci/runs/<id>/finish`; başarıda "koşum finished: N
 senaryo, X geçti, Y kaldı. Rapor: …"; hata UYARI + çıkış 1 (sunucu zaman aşımıyla kapatır).
 
 ## Testler

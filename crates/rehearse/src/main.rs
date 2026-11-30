@@ -491,13 +491,27 @@ fn main() -> Result<()> {
         println!("  [ATLANDI] SW-1.2  xvfb-run yok");
     }
 
-    println!("\n-- Report işi: upload + finish");
-    let up = s.run(&["upload"])?;
     let env_file = std::fs::read_to_string(proj.join("ulak.env")).unwrap_or_default();
     ck.check(
         "SW-5.4",
-        "rapor linki yükleme çıktısında ve ulak.env'de",
-        up.code == 0 && up.text.contains(&format!("Rapor: {}/runs/{run_id}", server.url())) && env_file.contains("ULAK_REPORT_URL="),
+        "rapor linki test işinin çıktısında ve ulak.env'de",
+        out.contains(&format!("Rapor: {}/runs/{run_id}", server.url())) && env_file.contains("ULAK_REPORT_URL="),
+        &out,
+    );
+    let kosum = get_json(&format!("{}/api/runs/{run_id}", server.url()))?;
+    ck.check(
+        "SW-3.5",
+        "koşum test işinde bitirilir (test düşse de; report işine ve artifact'a bağlı değil)",
+        kosum["kosum"]["status"] == "finished" && out.contains("koşum finished"),
+        kosum["kosum"]["status"].to_string(),
+    );
+
+    println!("\n-- Report işi: upload + finish (yedek)");
+    let up = s.run(&["upload"])?;
+    ck.check(
+        "SW-3.5",
+        "report işi: test işinde bitirilen koşum tekrar gönderilmez",
+        up.code == 0 && up.text.contains("yapılacak bir şey yok"),
         &up.text,
     );
     ck.check(
@@ -620,6 +634,7 @@ fn main() -> Result<()> {
     senaryo_filtresi(&mut ck, &server, &ulak_path, root)?;
     #[cfg(unix)]
     is_iptali(&mut ck, &server, &ulak_path, root)?;
+    artifact_kurtarma(&mut ck, &server, &ulak_path, root)?;
     extra_steps(&mut ck, &server, &ulak_path, root)?;
 
     server.stop();
@@ -737,6 +752,56 @@ fn sh(dir: &Path, args: &[&str]) -> Result<String> {
     let o = std::process::Command::new("git").args(args).current_dir(dir).output()?;
     anyhow::ensure!(o.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&o.stderr));
     Ok(String::from_utf8_lossy(&o.stdout).to_string())
+}
+
+/// SW-3.5: test işinin artifact'ı (`.ulak/`, `target/allure-results`) report işine gelmedi; report işi
+/// temiz checkout'ta koşumu pipeline'dan bulur. Koşum hâlâ "çalışıyor"sa "yarıda kesildi" yapar.
+fn artifact_kurtarma(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Result<()> {
+    println!("\n-- report işi: test işinin artifact'ı yok");
+    let test = project_copy(root, "proje-artifactsiz-test")?;
+    let mut t = Ulak::new(ulak, &test, &server.url());
+    t.set("CI_PIPELINE_ID", "9191")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949");
+    // test işi koşumu açtı, sonra yarıda kaldı (ulak bitiremedi)
+    let o = t.run(&["start", "--no-tests"])?;
+    let rid = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(test.join(".ulak/run.json"))?)?["run_id"]
+        .as_i64()
+        .unwrap_or(0);
+    // report işi: temiz checkout, artifact yok
+    let rapor = project_copy(root, "proje-artifactsiz-rapor")?;
+    let mut r = Ulak::new(ulak, &rapor, &server.url());
+    r.set("CI_PIPELINE_ID", "9191")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949");
+    let up = r.run(&["upload"])?;
+    let fin = r.run(&["finish"])?;
+    let run = get_json(&format!("{}/api/runs/{rid}", server.url()))?;
+    ck.check(
+        "SW-3.5",
+        "artifact yoksa report işi koşumu pipeline'dan bulur ve 'yarıda kesildi' yapar (422 yerine)",
+        o.code == 0
+            && rid > 0
+            && up.code == 0
+            && fin.code == 0
+            && up.text.contains(&format!("koşum #{rid} divan'da bulundu"))
+            && run["kosum"]["status"] == "interrupted",
+        format!("{} / {} / {}", up.text, fin.text, run["kosum"]["status"]),
+    );
+    // hiç koşum yoksa açık mesaj
+    let bos = project_copy(root, "proje-artifactsiz-bos")?;
+    let mut b = Ulak::new(ulak, &bos, &server.url());
+    b.set("CI_PIPELINE_ID", "9292")
+        .set("CI_PROJECT_PATH", "prova/artifactsiz")
+        .set("CI_PROJECT_ID", "4949");
+    let up = b.run(&["upload"])?;
+    ck.check(
+        "SW-3.5",
+        "ne artifact ne koşum varsa report işi anlaşılır mesajla düşer",
+        up.code == 1 && up.text.contains("test işinden sonuç gelmedi"),
+        &up.text,
+    );
+    Ok(())
 }
 
 /// SW-1.8: GitLab işi iptal edince runner iş kabuğunu öldürür; ulak bunu anlayıp testleri (ve

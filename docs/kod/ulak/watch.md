@@ -14,7 +14,8 @@ Test işinden ayrı süreç; çökerse test etkilenmez. Ayrıntılı akış: `do
    - 2xx → `sent.txt`'e eklenir. 4xx → mesaj basılır, gönderilmiş sayılır (tekrar denenmez).
      5xx/ağ hatası → tur durur, sonra tekrar.
 3. Başarısız turdan sonra bekleme 1 sn'den ikiye katlanarak en fazla 30 sn.
-4. `stop` dosyası varsa (ya da `ULAK_WATCH_MAX_SECS`, 6 saat, dolduysa) son tur ve çıkış 0.
+4. `stop` dosyası varsa (ya da `ULAK_WATCH_MAX_SECS`, 6 saat, dolduysa) son tur; her şey gönderildiyse
+   çıkış 0, gönderilemeyen kaldıysa çıkış 1 (`ulak start` o zaman toplu yükleme yapar).
    Gönderilemeyenler report işindeki toplu yüklemeyle gider.
 
 `sent.txt` başlangıçta okunur; yeniden başlayan izleyici aynı dosyayı tekrar göndermez (gönderse

@@ -1,8 +1,8 @@
 # Bu sürüme geçiş: yapılacaklar
 
-> **Var olan bir kurulumu güncelliyorsan:** 0.1.0 → 0.1.3 `surum/GECIS_0.1.3.md`, 0.1.3 → 0.1.4 `surum/GECIS_0.1.4.md`, 0.1.4 → 0.1.5 `surum/GECIS_0.1.5.md`, 0.1.5 → 0.2.0 `surum/GECIS_0.2.0.md`; 0.2.0 → 0.2.5 yalnızca ikilileri değiştir (veritabanı, `.env` ve CI aynı).
+> **Var olan bir kurulumu güncelliyorsan:** 0.1.0 → 0.1.3 `surum/GECIS_0.1.3.md`, 0.1.3 → 0.1.4 `surum/GECIS_0.1.4.md`, 0.1.4 → 0.1.5 `surum/GECIS_0.1.5.md`, 0.1.5 → 0.2.0 `surum/GECIS_0.2.0.md`; 0.2.0 → 0.2.6 yalnızca ikilileri değiştir (veritabanı ve `.env` aynı; `.gitlab-ci.yml`'da test işinin artifact `paths`'ını yalnızca `.ulak/` yapmak önerilir, bkz. `surum/linux/ornek.gitlab-ci.yml`).
 
-Derleme: `depo-yapisi` dalı, 0.2.5 (release, x86_64-pc-windows-gnu). Sağlama: `SHA256.txt`.
+Derleme: `depo-yapisi` dalı, 0.2.6 (release, x86_64-pc-windows-gnu). Sağlama: `SHA256.txt`.
 Veritabanı değişikliği yok; eski veri olduğu gibi kullanılır. Gerçek Windows'ta, GitLab'da ve Jira'da
 henüz denenmedi: ilk koşumdan sonra aşağıdaki kontrolleri yapın (§6).
 

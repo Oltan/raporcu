@@ -155,6 +155,20 @@ varsayımlarla uygulandı. Hepsi yapılandırmayla değiştirilebilir; yanıt ge
   hataya ait eski bağlarının parmak izini de siler. Jira bağlantı ayarları (adres, token) arayüze
   taşınmadı: tokenlar yalnızca `.env`'de.
 
+## Koşum test işinde bitirilir; report işi yedek (SW-3.5, 0.2.6)
+
+- Sorun: test işi düşünce `target/allure-results` ve `.ulak/` artifact'ı yüklenmemişti (büyük
+  videolarla artifact boyut sınırı, iptal ya da zaman aşımı). report işi temiz checkout'ta hiçbir
+  şey bulamadı, `ulak upload` 422 ("sonuç yok") aldı, `ulak finish` koşmadı; koşum "çalışıyor"da kaldı.
+- Karar: sonuçlar zaten test sırasında izleyiciyle canlı gidiyor; koşum **test işinin içinde**
+  bitirilir (`ulak start` sonunda gerekirse toplu yükleme + `finish`, `.ulak/kapandi` işareti).
+  report işi yalnızca yedek: kuyruk varsa gönderir; yerelde sonuç yoksa koşumu pipeline'dan bulur
+  (yeni uç `GET /api/ci/runs/pipeline/{id}`), "çalışıyor"sa "yarıda kesildi" yapar.
+- Test işinin artifact'ı yalnızca `.ulak/` (koşum bilgisi, kuyruk): `target/allure-results` artık
+  gerekmiyor ve boyut sınırına takılıyordu. Eski yml ile de çalışır (yalnızca gereksiz büyük).
+- Uç eklemesi geriye uyumlu: eski ulak kullanmaz; yeni ulak eski divan'da 404 alır ve mesaj verir.
+  MINOR artmadı (0.2.6).
+
 ## GitLab iş iptalinde testlerin durması (SW-1.8, 0.2.5)
 
 - Sorun: GitLab'da iş durdurulunca testler koşmaya devam ediyordu. Yeniden üretildi: runner iş

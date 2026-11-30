@@ -264,6 +264,7 @@ pub fn start(c: &Ctx, run_tests: bool) -> Result<i32> {
     }
     std::fs::create_dir_all(&c.state_dir)?;
     let _ = std::fs::remove_file(c.stop_file());
+    let _ = std::fs::remove_file(c.kapandi_file());
     let _ = std::fs::remove_file(c.state_dir.join("sent.txt"));
     // önceki koşumun sonuçları karışmasın
     if run_tests && c.results_dir.exists() && env("ULAK_KEEP_RESULTS").is_none() {
@@ -333,17 +334,34 @@ pub fn start(c: &Ctx, run_tests: bool) -> Result<i32> {
     crate::iptal::surerken_bekle();
     // izleyiciye bitişi bildir, son dosyaları göndermesi için bekle
     let _ = std::fs::write(c.stop_file(), "bitti");
+    // izleyici her şeyi gönderdiyse true
+    let mut izleyici_tamam = false;
     if let Some(w) = watcher.as_mut() {
         let deadline = Instant::now() + Duration::from_secs(env("ULAK_WATCH_DRAIN_SECS").and_then(|v| v.parse().ok()).unwrap_or(30));
         loop {
             match w.try_wait() {
-                Ok(Some(_)) => break,
+                Ok(Some(st)) => {
+                    izleyici_tamam = st.success();
+                    break;
+                }
                 Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(200)),
                 _ => {
                     let _ = w.kill();
                     break;
                 }
             }
+        }
+        crate::iptal::birak(w.id());
+    }
+    // SW-3.5: koşum test işinde bitirilir. Test düşse ve GitLab artifact'ı yüklenemese de sonuçlar
+    // divan'da olur; report işi yalnızca yedektir.
+    if saved.is_some() {
+        if !izleyici_tamam {
+            say("izleyicinin gönderemediği sonuçlar toplu gönderiliyor");
+            let _ = crate::upload::upload(c);
+        }
+        if crate::upload::finish(c, "finished").unwrap_or(1) == 0 {
+            let _ = std::fs::write(c.kapandi_file(), "test işinde bitirildi");
         }
     }
     let (code, oom) = result?;

@@ -126,6 +126,10 @@ impl Ctx {
     pub fn queue_dir(&self) -> PathBuf {
         self.state_dir.join("queue")
     }
+    /// Koşum test işinde gönderilip bitirildi (`ulak start`); report işi tekrar yapmaz.
+    pub fn kapandi_file(&self) -> PathBuf {
+        self.state_dir.join("kapandi")
+    }
     pub fn dotenv_file(&self) -> PathBuf {
         self.project_dir.join("ulak.env")
     }

@@ -88,6 +88,7 @@ pub fn router(state: AppState) -> Router {
         .route("/ping", get(|| async { "ok" }))
         .route("/runs", post(web::ci::upload_new))
         .route("/runs/start", post(web::ci::start))
+        .route("/runs/pipeline/{pipeline_id}", get(web::ci::pipeline_run))
         .route("/runs/{id}/upload", post(web::ci::upload_existing))
         .route("/runs/{id}/results", post(web::ci::result_file))
         .route("/runs/{id}/events", post(web::ci::live_events))

@@ -73,9 +73,96 @@ fn on_success(c: &Ctx, body: &str, run_id: Option<i64>) -> Result<()> {
     Ok(())
 }
 
+/// Kuyrukta bekleyen yükleme var mı.
+fn kuyruk_var(c: &Ctx) -> bool {
+    std::fs::read_dir(c.queue_dir())
+        .map(|rd| rd.flatten().any(|e| e.path().extension().is_some_and(|x| x == "json")))
+        .unwrap_or(false)
+}
+
+/// Sonuç klasöründe Allure sonuç dosyası var mı.
+fn sonuc_var(c: &Ctx) -> bool {
+    std::fs::read_dir(&c.results_dir)
+        .map(|rd| rd.flatten().any(|e| e.file_name().to_string_lossy().ends_with("-result.json")))
+        .unwrap_or(false)
+}
+
+/// report işi: yerelde gönderilecek sonuç yok (test işinin artifact'ı gelmedi ya da test işi koşumu
+/// bitiremeden düştü; sonuçlar test sırasında canlı gönderilmişti). Bu pipeline'ın
+/// koşumu divan'dan bulunur; hâlâ "çalışıyor"sa test işi yarıda kalmıştır → "yarıda kesildi".
+fn artifact_yok(c: &Ctx) -> Result<i32> {
+    let ci = ctx::ci_info(&c.project_dir);
+    let Some(pipeline) = ci.pipeline_id.clone() else {
+        say("HATA: sonuç yok ve CI_PIPELINE_ID yok; gönderilecek bir şey bulunamadı");
+        return Ok(1);
+    };
+    let mut q = format!("/api/ci/runs/pipeline/{pipeline}?project_path={}", enc(&ci.project_path));
+    if let Some(id) = &ci.project_id {
+        q.push_str(&format!("&project_id={}", enc(id)));
+    }
+    let client = c.client();
+    let r = match client.with_retry("koşum arama", || client.get(&q)) {
+        Ok(r) => r,
+        Err(e) => {
+            say(format!("HATA: sunucuya ulaşılamadı ({e})"));
+            return Ok(1);
+        }
+    };
+    if r.status == 404 {
+        say(
+            "HATA: test işinden sonuç gelmedi: ne artifact (.ulak/, target/allure-results) var ne de bu pipeline için \
+             divan'da koşum. Test işi testler başlamadan düşmüş olabilir; test işinin loguna bakın.",
+        );
+        return Ok(1);
+    }
+    let v = ensure_ok(r, "koşum arama")?.json()?;
+    let run_id = v["run_id"].as_i64().unwrap_or(0);
+    let url = v["report_url"].as_str().unwrap_or("").to_string();
+    ctx::set_run_id(run_id);
+    c.save_run(&SavedRun {
+        run_id,
+        report_url: url.clone(),
+    })?;
+    say(format!(
+        "test işinin artifact'ı gelmedi; koşum #{run_id} divan'da bulundu (sonuçlar test sırasında canlı gönderilmişti)"
+    ));
+    if v["status"] == "running" {
+        say("koşum hâlâ 'çalışıyor': test işi yarıda kalmış, 'yarıda kesildi' olarak bitiriliyor");
+        if finish(c, "interrupted")? == 0 {
+            std::fs::write(c.kapandi_file(), "report işinde yarıda kesildi")?;
+        }
+    } else {
+        std::fs::write(c.kapandi_file(), "test işinde bitirilmiş")?;
+        say(format!("koşum zaten bitmiş ({}). Rapor: {url}", v["status"].as_str().unwrap_or("")));
+    }
+    Ok(0)
+}
+
+fn enc(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 pub fn upload(c: &Ctx) -> Result<i32> {
     if let Some(r) = c.saved_run() {
         ctx::set_run_id(r.run_id);
+    }
+    // test işi koşumu gönderip bitirdiyse report işinde yalnızca kuyruk (sunucuya ulaşılamamışsa)
+    if c.kapandi_file().exists() {
+        if kuyruk_var(c) {
+            return resume(c, None);
+        }
+        say("koşum test işinde gönderilip bitirildi; yapılacak bir şey yok");
+        return Ok(0);
+    }
+    // yerelde sonuç yok (test işinin artifact'ı gelmedi ya da test işi bitiremeden düştü): 422 almak
+    // yerine koşum divan'dan bulunur
+    if !sonuc_var(c) && !kuyruk_var(c) {
+        return artifact_yok(c);
     }
     if !c.results_dir.is_dir() {
         say(format!(
@@ -167,6 +254,13 @@ pub fn resume(c: &Ctx, queue: Option<PathBuf>) -> Result<i32> {
 }
 
 pub fn finish(c: &Ctx, status: &str) -> Result<i32> {
+    if c.kapandi_file().exists() {
+        say(format!(
+            "koşum zaten bitirildi ({}); finish atlandı",
+            std::fs::read_to_string(c.kapandi_file()).unwrap_or_default().trim()
+        ));
+        return Ok(0);
+    }
     let Some(r) = c.saved_run() else {
         say("koşum bilgisi yok (.ulak/run.json); finish atlandı");
         return Ok(0);

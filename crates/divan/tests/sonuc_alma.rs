@@ -270,3 +270,43 @@ async fn test_sw_4_9_rerun_last_attempt_wins_and_attempts_listed() {
     assert_eq!(att[1]["status"], "passed");
     assert_eq!(att[1]["attempt"], 2);
 }
+
+#[tokio::test]
+async fn test_sw_3_5_pipeline_kosumu_bulunur() {
+    let app = app();
+    let (_, v) = upload(&app, Q, zip_dir(&sample_dir())).await;
+    let rid = v["run_id"].as_i64().unwrap();
+    let al = |uri: &'static str| {
+        let app = &app;
+        async move {
+            app.send(
+                axum::http::Request::get(uri)
+                    .header("authorization", format!("Bearer {CI_TOKEN}"))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+        }
+    };
+    // GitLab proje kimliğiyle ve yoluyla
+    for uri in [
+        "/api/ci/runs/pipeline/9001?project_id=101",
+        "/api/ci/runs/pipeline/9001?project_path=ekip%2Fjavafx",
+    ] {
+        let r = al(uri).await;
+        assert_eq!(r.status(), StatusCode::OK, "{uri}");
+        let v: Value = serde_json::from_str(&body_string(r).await).unwrap();
+        assert_eq!(v["run_id"], rid);
+        assert!(v["status"].is_string() && v["report_url"].as_str().unwrap().ends_with(&format!("/runs/{rid}")));
+    }
+    assert_eq!(al("/api/ci/runs/pipeline/1?project_id=101").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        al("/api/ci/runs/pipeline/9001?project_id=999").await.status(),
+        StatusCode::NOT_FOUND
+    );
+    // CI token'ı ister
+    assert_eq!(
+        app.get("/api/ci/runs/pipeline/9001?project_id=101").await.0,
+        StatusCode::UNAUTHORIZED
+    );
+}
