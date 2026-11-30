@@ -200,6 +200,7 @@ pub fn run_streaming(cmd: &TestCommand, cwd: &std::path::Path) -> Result<(i32, b
     let mut child = command
         .spawn()
         .with_context(|| format!("test komutu başlatılamadı: {}", cmd.program))?;
+    crate::iptal::kaydet(child.id());
     let oom = Arc::new(AtomicBool::new(false));
     let mut handles = Vec::new();
     for stream in [
@@ -221,6 +222,7 @@ pub fn run_streaming(cmd: &TestCommand, cwd: &std::path::Path) -> Result<(i32, b
         }));
     }
     let status = child.wait()?;
+    crate::iptal::birak(child.id());
     for h in handles {
         let _ = h.join();
     }
@@ -244,7 +246,10 @@ fn spawn_watcher(c: &Ctx, run_id: i64) -> Option<std::process::Child> {
         .stderr(log2)
         .spawn()
     {
-        Ok(ch) => Some(ch),
+        Ok(ch) => {
+            crate::iptal::kaydet(ch.id());
+            Some(ch)
+        }
         Err(e) => {
             say(format!("izleyici başlatılamadı ({e}); sonuçlar iş sonunda toplu gönderilecek"));
             None
@@ -295,6 +300,7 @@ pub fn start(c: &Ctx, run_tests: bool) -> Result<i32> {
             };
             c.save_run(&saved)?;
             ctx::set_run_id(saved.run_id);
+            crate::iptal::kosum(&c.server, &c.token, saved.run_id);
             say(format!(
                 "koşum açıldı: {} senaryo bekleniyor. Canlı durum: {}/live",
                 planned.len(),
@@ -324,6 +330,7 @@ pub fn start(c: &Ctx, run_tests: bool) -> Result<i32> {
     say(format!("testler başlıyor: {} {}", cmd.program, cmd.args.join(" ")));
     let started = Instant::now();
     let result = run_streaming(&cmd, &c.project_dir);
+    crate::iptal::surerken_bekle();
     // izleyiciye bitişi bildir, son dosyaları göndermesi için bekle
     let _ = std::fs::write(c.stop_file(), "bitti");
     if let Some(w) = watcher.as_mut() {

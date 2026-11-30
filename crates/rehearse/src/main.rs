@@ -618,6 +618,8 @@ fn main() -> Result<()> {
     );
 
     senaryo_filtresi(&mut ck, &server, &ulak_path, root)?;
+    #[cfg(unix)]
+    is_iptali(&mut ck, &server, &ulak_path, root)?;
     extra_steps(&mut ck, &server, &ulak_path, root)?;
 
     server.stop();
@@ -735,6 +737,94 @@ fn sh(dir: &Path, args: &[&str]) -> Result<String> {
     let o = std::process::Command::new("git").args(args).current_dir(dir).output()?;
     anyhow::ensure!(o.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&o.stderr));
     Ok(String::from_utf8_lossy(&o.stdout).to_string())
+}
+
+/// SW-1.8: GitLab işi iptal edince runner iş kabuğunu öldürür; ulak bunu anlayıp testleri (ve
+/// torunlarını) kapatmalı, koşumu "yarıda kesildi" yapmalı. Kabuk SIGKILL ile öldürülür: ulak'a sinyal gitmez.
+#[cfg(unix)]
+fn is_iptali(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Result<()> {
+    println!("\n-- GitLab iş iptali: iş kabuğu öldürülür");
+    let proj = project_copy(root, "proje-iptal")?;
+    let u = Ulak::new(ulak, &proj, &server.url());
+    // örnek sonuçlar 4 sn arayla: test uzun sürer
+    let komut = fake_cmd(&sample_dir(), 4000, &root.join("env-iptal.json"), "");
+    let mut kabuk = std::process::Command::new("sh");
+    kabuk
+        .args(["-c", &format!("\"{}\" start", ulak.display())])
+        .current_dir(&proj)
+        .env("ULAK_TEST_COMMAND", &komut)
+        .env("ULAK_FORCE_MAVEN_ARGS", "1")
+        .env("ULAK_XVFB", "off")
+        .env("CI_PROJECT_PATH", "prova/iptal")
+        .env("CI_PROJECT_ID", "4848")
+        .stdout(std::fs::File::create(root.join("iptal.log"))?)
+        .stderr(std::process::Stdio::null());
+    for (k, v) in &u.env {
+        if k != "CI_PROJECT_PATH" && k != "CI_PROJECT_ID" {
+            kabuk.env(k, v);
+        }
+    }
+    let mut kabuk = kabuk.spawn()?;
+    // koşum açılıp testler başlayana kadar
+    let mut rid = 0;
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if let Ok(t) = std::fs::read_to_string(proj.join(".ulak/run.json")) {
+            rid = serde_json::from_str::<serde_json::Value>(&t)?["run_id"].as_i64().unwrap_or(0);
+            if rid > 0 && sahte_test_kosuyor(&proj) {
+                break;
+            }
+        }
+    }
+    let _ = kabuk.kill();
+    let _ = kabuk.wait();
+    let mut kapandi = false;
+    for _ in 0..75 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if !sahte_test_kosuyor(&proj) && !surec_var(&format!("{} start", ulak.display()), &proj) {
+            kapandi = true;
+            break;
+        }
+    }
+    let run = get_json(&format!("{}/api/runs/{rid}", server.url()))?;
+    ck.check(
+        "SW-1.8",
+        "iş kabuğu öldürülünce ulak testleri kapatır ve çıkar (sahipsiz test kalmaz)",
+        rid > 0 && kapandi,
+        format!("koşum {rid}, kapandı: {kapandi}"),
+    );
+    ck.check(
+        "SW-1.8",
+        "iptal edilen koşum divan'da 'yarıda kesildi'",
+        run["kosum"]["status"] == "interrupted",
+        format!(
+            "{} · {}",
+            run["kosum"]["status"],
+            std::fs::read_to_string(root.join("iptal.log")).unwrap_or_default()
+        ),
+    );
+    Ok(())
+}
+
+/// Bu projenin çalışma klasöründe koşan sahte test süreci var mı (`/proc/*/cwd`).
+#[cfg(unix)]
+fn sahte_test_kosuyor(proj: &Path) -> bool {
+    surec_var("fake-tests", proj)
+}
+
+#[cfg(unix)]
+fn surec_var(parca: &str, proj: &Path) -> bool {
+    let hedef = std::fs::canonicalize(proj).unwrap_or_else(|_| proj.to_path_buf());
+    std::fs::read_dir("/proc")
+        .map(|rd| {
+            rd.flatten().any(|e| {
+                let cmd = std::fs::read(e.path().join("cmdline")).unwrap_or_default();
+                let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
+                let durum = std::fs::read_to_string(e.path().join("stat")).unwrap_or_default();
+                cmd.contains(parca) && !durum.contains(") Z ") && std::fs::read_link(e.path().join("cwd")).is_ok_and(|c| c == hedef)
+            })
+        })
+        .unwrap_or(false)
 }
 
 /// SW-7.2: auto-fix pipeline'ı (`ulak fix` push'ta `ULAK_SENARYO` verir): `ulak start` yalnızca o

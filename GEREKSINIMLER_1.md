@@ -21,7 +21,7 @@ Kısaltmalar:
 - Durum: `YAPILACAK`, `KISMEN` (başlandı, eksik kısmı var), `MEVCUT` (bitti, testi geçiyor)
 - Test: B birim, E entegrasyon, P prova (yerelde CI benzetimi), U uçtan uca, M manuel
 
-Toplam 58 yazılım gereksinimi var: 34 MEVCUT, 23 KISMEN, 1 YAPILACAK. KISMEN olanların eksik kısmı (GitLab, Windows VM, gerçek Jira/OpenCode/SMTP) `docs/PILOT_KONTROL_LISTESI.md` içindedir; açık sorulardaki varsayımlar `docs/KARARLAR.md` içindedir.
+Toplam 59 yazılım gereksinimi var: 34 MEVCUT, 24 KISMEN, 1 YAPILACAK. KISMEN olanların eksik kısmı (GitLab, Windows VM, gerçek Jira/OpenCode/SMTP) `docs/PILOT_KONTROL_LISTESI.md` içindedir; açık sorulardaki varsayımlar `docs/KARARLAR.md` içindedir.
 
 ## Çalışma kuralları
 
@@ -101,6 +101,14 @@ Testler divan'da değil, test projesinin GitLab pipeline'ında, Ubuntu veya Wind
 - Test: P, U
 - Doğrulama: `test_sw_1_7_*`, rehearse SW-1.7
 - Not: MAVEN_OPTS/-Dtest.xmx, tek fork, OOM tespiti ve açık mesaj; düşük fps video yalnızca kalanlarda. Linux prova geçer; Windows ve gerçek gece koşumu bekliyor.
+
+### SW-1.8 [KISMEN] GitLab işi iptal edilince testler de durur
+- GitLab'da iş iptal edilince (ya da zaman aşımına uğrayınca) ulak ve başlattığı süreçler (Maven, test JVM'i, Xvfb, kod ajanı, izleyici) kapanır; makinede sahipsiz test kalmaz. Runner yalnızca iş kabuğunu öldürse de sinyal gönderse de geçerli.
+- Koşum divan'da "yarıda kesildi" olarak işaretlenir; o ana kadar gelen sonuçlar kalır.
+- Kabul: İptalden sonra birkaç saniye içinde test süreçleri kapanır; koşum "yarıda kesildi".
+- Test: B, P
+- Doğrulama: `test_sw_1_8_*` (ulak), rehearse SW-1.8 (Linux; iş kabuğu SIGKILL ile öldürülür).
+- Not: Linux'ta prova geçer; gerçek GitLab runner ve Windows (PowerShell kabuğu, `taskkill /T`) doğrulaması bekliyor.
 
 ---
 

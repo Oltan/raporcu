@@ -34,8 +34,9 @@ CI'da `ulak degerlendir` (`degerlendir.md`) önce koşar; `ulak fix` onun kararl
       tanımlıysa ajana `NODE_EXTRA_CA_CERTS=.ulak/sirket-ca.pem` verilir (kullanıcı tanımlamadıysa).
       Zaman aşımında (`run_with_timeout`, kod `-1`) yalnızca ajan değil **süreç ağacı** sonlandırılır:
       ajan sarmalayıcıyla başlar (`opencode.cmd` → node) ve torun süreç çıktı borusunu açık tutar.
-      Windows'ta `taskkill /T /F /PID`, Unix'te ajan kendi süreç grubunda başlatılır ve gruba
-      `kill -KILL` gönderilir. Çıktı okuması süreç bittikten sonra en çok 5 sn beklenir; boru hâlâ
+      `iptal::agaci_sonlandir` kullanılır (Unix: `/proc` ile torunlar, SIGTERM sonra SIGKILL; Windows:
+      `taskkill /T /F /PID`). Ajan ayrı süreç grubunda başlatılmaz (GitLab işi grupla öldürürse o da
+      kapanır) ve iptalde kapatılmak üzere kaydedilir (`iptal.md`). Çıktı okuması süreç bittikten sonra en çok 5 sn beklenir; boru hâlâ
       açıksa o ana kadar okunan kısım kullanılır (aynı yol `ulak degerlendir` için de geçerli).
    5. Çıktı tokenlar maskelenerek `.ulak/fix/<senaryo>-ajan.log` dosyasına yazılır; ajan başarısızsa
       son 15 satır işin loguna da düşer. Son satırlardan `ULAK_OZET:` ve `ULAK_TRIAGE: {json}` alınır;

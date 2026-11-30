@@ -6,6 +6,7 @@ mod degerlendir;
 mod filtre;
 mod fix;
 mod gherkin;
+mod iptal;
 mod preflight;
 mod runner;
 mod upload;
@@ -58,6 +59,8 @@ enum Cmd {
 fn main() {
     let cli = Cli::parse();
     let c = ctx::Ctx::from_env();
+    // GitLab işi iptal edilince ulak ve başlattığı süreçler de kapanır
+    iptal::kur();
     let code = match cli.cmd {
         Cmd::Preflight => Ok(preflight::run(&c.project_dir)),
         Cmd::Start { no_tests } => runner::start(&c, !no_tests),
@@ -76,6 +79,7 @@ fn main() {
         Cmd::Degerlendir => degerlendir::degerlendir(&c),
         Cmd::Fix => fix::fix(&c),
     };
+    iptal::surerken_bekle();
     match code {
         Ok(c) => std::process::exit(c),
         Err(e) => {

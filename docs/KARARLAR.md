@@ -155,6 +155,18 @@ varsayımlarla uygulandı. Hepsi yapılandırmayla değiştirilebilir; yanıt ge
   hataya ait eski bağlarının parmak izini de siler. Jira bağlantı ayarları (adres, token) arayüze
   taşınmadı: tokenlar yalnızca `.env`'de.
 
+## GitLab iş iptalinde testlerin durması (SW-1.8, 0.2.5)
+
+- Sorun: GitLab'da iş durdurulunca testler koşmaya devam ediyordu. Yeniden üretildi: runner iş
+  kabuğunu öldürünce ulak ve altındaki Maven/test süreçleri sahipsiz kalıyor; yalnızca bütün süreç
+  grubuna sinyal gelirse kapanıyorlar.
+- Karar: ulak hem sinyali (SIGTERM/SIGINT/SIGHUP; Windows Ctrl-C/Break/Close) hem de iş kabuğunun
+  kapanmasını (üst süreç bekçisi, 2 sn) iptal sayar; kayıtlı alt süreçlerin bütün ağacını kapatır
+  (Linux `/proc`, Windows `taskkill /T`), koşumu divan'da `interrupted` yapar, 130 ile çıkar.
+- Alt süreçler ayrı süreç grubuna alınmaz (ajan önceden alınıyordu, kaldırıldı): runner grubu
+  öldürürse hepsi kendiliğinden kapanır.
+- `ULAK_UST_SUREC_IZLE=off`: ulak bilerek kabuktan bağımsız (arka planda) koşturulacaksa.
+
 ## Dışa açık raporlar: yayınlanan sürüm raporu, "inceleniyor" yok (SW-5.1, 0.2.0)
 
 - Sorunlar: ikinci denemede geçen test genel raporda görünmüyor ama "inceleniyor" sayılıyordu (kural
