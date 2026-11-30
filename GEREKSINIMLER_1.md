@@ -205,7 +205,7 @@ Testler koşarken hangi senaryonun geçtiği, hangisinin kaldığı anlık gör�
 - Kabul: Runner durdurulunca koşum RUN_STALL_TIMEOUT içinde interrupted durumuna geçer.
 - Test: B
 - Doğrulama: `test_sw_3_5_*`
-- Ek (0.2.6): koşum test işinde bitirilir (`ulak start` izleyicinin gönderemediğini toplu gönderir ve `finish` çağırır); test düşse ve GitLab artifact'ı yüklenemese de koşum "çalışıyor"da kalmaz. report işi yerelde sonuç bulamazsa 422 yerine koşumu `GET /api/ci/runs/pipeline/{pipeline_id}` ile bulur; hâlâ çalışıyorsa "yarıda kesildi" yapar; hiç yoksa anlaşılır mesajla düşer. Test işinin artifact'ı yalnızca `.ulak/` (kuyruk ve koşum bilgisi). Doğrulama: `test_sw_3_5_pipeline_kosumu_bulunur`, rehearse SW-3.5.
+- Ek (0.2.6): koşum test işinde bitirilir (`ulak start` izleyicinin gönderemediğini toplu gönderir ve `finish` çağırır); test düşse ve GitLab artifact'ı yüklenemese de koşum "çalışıyor"da kalmaz. report işi yerelde sonuç bulamazsa 422 yerine koşumu `GET /api/ci/runs/pipeline/{pipeline_id}` ile bulur; hâlâ çalışıyorsa "yarıda kesildi" yapar; hiç yoksa anlaşılır mesajla düşer. Test işinin artifact'ı yalnızca `.ulak/` (kuyruk ve koşum bilgisi). Fix işi (`ulak degerlendir`, `ulak fix`) de koşum bilgisi gelmezse koşumu pipeline'dan bulur (0.2.7). Doğrulama: `test_sw_3_5_pipeline_kosumu_bulunur`, rehearse SW-3.5.
 
 ### SW-3.6 [KISMEN] Pipeline düzeyi durum (kuyrukta, çalışıyor, bitti)
 - GitLab webhook ile alınır. GitLab sunucusu makineye erişebildiği için API sorgusuyla yedek yol gerekmez.
