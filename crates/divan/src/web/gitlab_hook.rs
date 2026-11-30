@@ -26,6 +26,8 @@ pub async fn webhook(State(st): State<AppState>, headers: HeaderMap, body: Bytes
     let res = st
         .db
         .write(move |c| {
+            // (kapatılan koşumlar, kendiliğinden başlatılacak fix)
+            let mut sonra: (Vec<i64>, Option<(i64, String, String)>) = (vec![], None);
             match kind.as_str() {
                 "pipeline" => {
                     if let Some((pid, pipeline, status, source)) = crate::gitlab::apply_pipeline_event(c, &v)? {
@@ -36,6 +38,15 @@ pub async fn webhook(State(st): State<AppState>, headers: HeaderMap, body: Bytes
                                 tracing::warn!(hata = %e, "özet e-posta gönderilemedi");
                             }
                         }
+                        // SW-3.5: test işi yarıda kaldıysa (iptal, çökme) report işi koşmamıştır;
+                        // koşum burada kapatılır, fix işi de koşmadıysa kendiliğinden başlatılır
+                        if crate::gitlab::pipeline_bitti_mi(&status) {
+                            sonra.0 = crate::gitlab::yarida_kalanlari_kapat(c, pid, &pipeline)?;
+                            if st2.cfg.yarida_kalinca_fix && st2.cfg.gitlab_url.is_some() && !crate::gitlab::fix_isi_kostu_mu(&v["builds"])
+                            {
+                                sonra.1 = crate::gitlab::otomatik_fix_adayi(c, pid, &pipeline)?;
+                            }
+                        }
                     }
                 }
                 "merge_request" => {
@@ -43,9 +54,30 @@ pub async fn webhook(State(st): State<AppState>, headers: HeaderMap, body: Bytes
                 }
                 _ => {}
             }
-            Ok(())
+            Ok(sonra)
         })
         .await;
+    let res = match res {
+        Ok((kapanan, fix)) => {
+            for id in kapanan {
+                crate::hooks::after_finish(&st, id).await;
+            }
+            if let Some((run_id, proje, branch)) = fix {
+                let st3 = st.clone();
+                tokio::task::spawn_blocking(
+                    move || match crate::gitlab::trigger_fix_pipeline(&st3, &proje, &branch, run_id, None) {
+                        Ok(_) => tracing::info!(
+                            run_id,
+                            "test işi yarıda kaldı, fix işi koşmadı: fix pipeline'ı kendiliğinden başlatıldı"
+                        ),
+                        Err(e) => tracing::warn!(run_id, hata = %e, "fix pipeline'ı kendiliğinden başlatılamadı"),
+                    },
+                );
+            }
+            Ok(())
+        }
+        Err(e) => Err(e),
+    };
     match res {
         Ok(()) => (StatusCode::OK, "ok").into_response(),
         Err(e) => crate::web::AppError::from(e).into_response(),

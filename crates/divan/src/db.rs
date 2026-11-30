@@ -56,6 +56,10 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0009_yayin",
         sql: include_str!("../../../migrations/0009_yayin.sql"),
     },
+    Migration {
+        name: "0010_otomatik_fix",
+        sql: include_str!("../../../migrations/0010_otomatik_fix.sql"),
+    },
 ];
 
 #[derive(Clone)]

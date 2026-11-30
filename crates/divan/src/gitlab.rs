@@ -86,6 +86,57 @@ pub fn agent() -> ureq::Agent {
         .into()
 }
 
+/// GitLab'ın bitti saydığı pipeline durumları.
+pub fn pipeline_bitti_mi(status: &str) -> bool {
+    matches!(status, "success" | "failed" | "canceled" | "skipped")
+}
+
+/// SW-3.5 (0.2.8): pipeline bitti ya da iptal edildi ama koşumu hâlâ "çalışıyor": test işi yarıda
+/// kalmış (iptal, makine/bellek sorunu) ve report işi hiç koşmamış. Koşum "yarıda kesildi" yapılır.
+/// Dönen: kapatılan koşumlar.
+pub fn yarida_kalanlari_kapat(c: &Connection, project_id: i64, pipeline_id: &str) -> Result<Vec<i64>> {
+    let mut st = c.prepare("SELECT id FROM runs WHERE project_id = ?1 AND pipeline_id = ?2 AND status = 'running'")?;
+    let ids: Vec<i64> = st
+        .query_map(params![project_id, pipeline_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in &ids {
+        crate::defterdar::recompute_run(c, *id)?;
+        crate::defterdar::finish_run(c, *id, "interrupted")?;
+        tracing::warn!(
+            run_id = id,
+            pipeline_id,
+            "pipeline bitti ama koşum açıktı: yarıda kesildi olarak kapatıldı"
+        );
+    }
+    Ok(ids)
+}
+
+/// Fix işi bu pipeline'da koştu mu (webhook `builds`: `fix` aşamasında success/failed/running olan iş).
+pub fn fix_isi_kostu_mu(builds: &Value) -> bool {
+    builds.as_array().is_some_and(|b| {
+        b.iter()
+            .any(|j| j["stage"] == "fix" && matches!(j["status"].as_str(), Some("success" | "failed" | "running" | "pending")))
+    })
+}
+
+/// Yarıda kalan ve kalan senaryosu olan, fix'i henüz kendiliğinden başlatılmamış koşum: (run_id,
+/// GitLab proje kimliği ya da yolu, branch). Bulunursa bir daha başlatılmasın diye işaretlenir.
+pub fn otomatik_fix_adayi(c: &Connection, project_id: i64, pipeline_id: &str) -> Result<Option<(i64, String, String)>> {
+    let aday: Option<(i64, Option<String>, String, String)> = c
+        .query_row(
+            "SELECT r.id, p.gitlab_id, p.path, r.branch FROM runs r JOIN projects p ON p.id = r.project_id
+             WHERE r.project_id = ?1 AND r.pipeline_id = ?2 AND r.status = 'interrupted'
+               AND r.otomatik_fix_at IS NULL AND r.failed + r.broken > 0 AND r.branch NOT LIKE 'auto-fix/%'
+             ORDER BY r.id DESC LIMIT 1",
+            params![project_id, pipeline_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?;
+    let Some((id, gid, path, branch)) = aday else { return Ok(None) };
+    c.execute("UPDATE runs SET otomatik_fix_at = ?2 WHERE id = ?1", params![id, now()])?;
+    Ok(Some((id, gid.unwrap_or(path), branch)))
+}
+
 /// SW-7.4: yalnızca fix işini çalıştıran pipeline tetikler.
 /// `scenario_id` verilirse fix işi yalnızca o senaryoyu düzeltir (`ULAK_FIX_SCENARIO_ID`).
 pub fn trigger_fix_pipeline(st: &AppState, project_gitlab_id: &str, git_ref: &str, run_id: i64, scenario_id: Option<i64>) -> Result<Value> {

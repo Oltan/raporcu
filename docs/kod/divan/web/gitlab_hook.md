@@ -8,6 +8,14 @@
 3. `object_kind`:
    - `pipeline` → `gitlab::apply_pipeline_event`; durum `success|failed` ve kaynak `schedule` ise
      `email::send_for_pipeline` (hata e-postayı düşürür, webhook'u değil).
+     (0.2.8) Durum bitti sayılıyorsa (`success|failed|canceled|skipped`): o pipeline'ın hâlâ
+     `running` koşumları `gitlab::yarida_kalanlari_kapat` ile `interrupted` (test işi yarıda kaldı,
+     report işi koşmadı; ardından `after_finish`: canlı ekran temizlenir, triage, Jira).
+     `YARIDA_KALINCA_FIX` açık, `GITLAB_URL` ayarlı ve olayın `builds` listesinde `fix` aşamasında
+     koşmuş iş yoksa (`gitlab::fix_isi_kostu_mu`) `gitlab::otomatik_fix_adayi` (yarıda kesilmiş, kalan
+     senaryosu olan, auto-fix branch'i olmayan, daha önce başlatılmamış koşum; `runs.otomatik_fix_at`
+     işaretlenir) için `trigger_fix_pipeline` arka planda çağrılır (`ULAK_FIX_ONLY=true`,
+     `ULAK_RUN_ID`). Log: `fix pipeline'ı kendiliğinden başlatıldı`.
    - `merge_request` → `gitlab::apply_mr_event`.
    - diğer → yok sayılır.
 4. 200 "ok".

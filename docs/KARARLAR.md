@@ -155,6 +155,18 @@ varsayımlarla uygulandı. Hepsi yapılandırmayla değiştirilebilir; yanıt ge
   hataya ait eski bağlarının parmak izini de siler. Jira bağlantı ayarları (adres, token) arayüze
   taşınmadı: tokenlar yalnızca `.env`'de.
 
+## Yarıda kalan testte koşumu ve fix'i divan üstlenir (SW-3.5, 0.2.8)
+
+- Sorun: test işi yarıda kalınca (koşumu elle sonlandırma, gece page file / bellek sorunu) GitLab
+  report ve fix işlerini hiç başlatmıyor; koşum canlı ekranda "çalışıyor" kalıyor, fix koşmuyor.
+  ulak'ın bu durumda yapabileceği bir şey yok (çalışan ulak yok).
+- Karar: GitLab pipeline webhook'u zaten geliyor (dashboard'daki pipeline durumu). Pipeline bitti
+  ya da iptal edildi olayı gelince divan o pipeline'ın hâlâ açık koşumunu "yarıda kesildi" yapar
+  (canlı ekran temizlenir, triage ve Jira koşar). Olayın iş listesinde fix işi koşmamışsa ve kalan
+  senaryo varsa, admin'in "OpenCode ile düzelt" düğmesindeki aynı yolla fix pipeline'ını kendisi
+  başlatır (koşum başına bir kez). `YARIDA_KALINCA_FIX=off` kapatır.
+- RUN_STALL_TIMEOUT (takılma denetimi) yerinde: webhook hiç gelmezse koşum yine o süre sonunda kapanır.
+
 ## Koşum test işinde bitirilir; report işi yedek (SW-3.5, 0.2.6)
 
 - Sorun: test işi düşünce `target/allure-results` ve `.ulak/` artifact'ı yüklenmemişti (büyük

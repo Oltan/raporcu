@@ -1280,3 +1280,84 @@ async fn test_sw_6_3_draft_prepared_even_if_jira_unreachable() {
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].1, "bekliyor");
 }
+
+#[tokio::test]
+async fn test_sw_3_5_yarida_kalan_test_pipeline_bitince_kapanir_ve_fix_baslar() {
+    let got: Arc<Mutex<Vec<(String, String, Value)>>> = Default::default();
+    async fn trigger(
+        State(g): State<Arc<Mutex<Vec<(String, String, Value)>>>>,
+        Path(p): Path<String>,
+        headers: HeaderMap,
+        Json(v): Json<Value>,
+    ) -> Json<Value> {
+        g.lock()
+            .unwrap()
+            .push((p, headers["private-token"].to_str().unwrap().to_string(), v));
+        Json(json!({ "id": 4343 }))
+    }
+    let url = spawn_fake(
+        Router::new()
+            .route("/api/v4/projects/{p}/pipeline", post(trigger))
+            .with_state(got.clone()),
+    )
+    .await;
+    let app = app_with(move |c| {
+        c.gitlab_url = Some(url);
+        c.gitlab_token = Some(divan::config::Secret::new("glpat-gizli-token"));
+    });
+    // test işi koşumu açtı, sonuçların bir kısmı geldi, sonra yarıda kaldı (iptal / page file)
+    let (st, v) = app
+        .ci_json(
+            "/api/ci/runs/start",
+            json!({ "project_id": "55", "project_path": "ekip/javafx", "branch": "main", "pipeline_id": "9001", "expected": [] }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let id = v["run_id"].as_i64().unwrap();
+    let (st, b) = app
+        .ci_post(&format!("/api/ci/runs/{id}/upload"), "application/zip", zip_dir(&sample_dir()))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(run_json(&app, id).await["kosum"]["status"], "running");
+    // pipeline iptal edildi: report ve fix işleri hiç koşmadı
+    let mut h = pipeline_hook("canceled", "web");
+    h["builds"] = json!([
+        { "name": "test", "stage": "test", "status": "canceled" },
+        { "name": "report", "stage": "report", "status": "canceled" },
+        { "name": "fix", "stage": "fix", "status": "canceled" }
+    ]);
+    assert_eq!(hook(&app, "test-webhook-token", h.clone()).await, StatusCode::OK);
+    settle().await;
+    let run = run_json(&app, id).await;
+    assert_eq!(run["kosum"]["status"], "interrupted", "koşum 'çalışıyor'da kalmaz");
+    assert!(run["kosum"]["total"].as_i64().unwrap() > 0, "gelen sonuçlar duruyor");
+    let g = got.lock().unwrap().clone();
+    assert_eq!(g.len(), 1, "fix pipeline'ı kendiliğinden başlatıldı");
+    let vars = g[0].2["variables"].as_array().unwrap();
+    assert!(vars.iter().any(|v| v["key"] == "ULAK_FIX_ONLY" && v["value"] == "true"));
+    assert!(vars
+        .iter()
+        .any(|v| v["key"] == "ULAK_RUN_ID" && v["value"] == id.to_string().as_str()));
+    assert!(!log_lines("fix pipeline'ı kendiliğinden başlatıldı").is_empty());
+    // aynı olay tekrar gelirse ikinci kez başlatılmaz
+    hook(&app, "test-webhook-token", h).await;
+    settle().await;
+    assert_eq!(got.lock().unwrap().len(), 1);
+    // fix işi koştuysa (normal bitiş) başlatılmaz
+    let mut h2 = pipeline_hook("failed", "schedule");
+    h2["object_attributes"]["id"] = json!(9002);
+    h2["builds"] = json!([{ "name": "fix", "stage": "fix", "status": "success" }]);
+    let (_, v2) = app
+        .ci_json(
+            "/api/ci/runs/start",
+            json!({ "project_id": "55", "project_path": "ekip/javafx", "branch": "main", "pipeline_id": "9002", "expected": [] }),
+        )
+        .await;
+    let id2 = v2["run_id"].as_i64().unwrap();
+    app.ci_post(&format!("/api/ci/runs/{id2}/upload"), "application/zip", zip_dir(&sample_dir()))
+        .await;
+    hook(&app, "test-webhook-token", h2).await;
+    settle().await;
+    assert_eq!(run_json(&app, id2).await["kosum"]["status"], "interrupted");
+    assert_eq!(got.lock().unwrap().len(), 1, "fix işi koşmuş pipeline için tekrar başlatılmaz");
+}
