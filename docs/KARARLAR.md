@@ -165,6 +165,10 @@ varsayımlarla uygulandı. Hepsi yapılandırmayla değiştirilebilir; yanıt ge
   (canlı ekran temizlenir, triage ve Jira koşar). Olayın iş listesinde fix işi koşmamışsa ve kalan
   senaryo varsa, admin'in "OpenCode ile düzelt" düğmesindeki aynı yolla fix pipeline'ını kendisi
   başlatır (koşum başına bir kez). `YARIDA_KALINCA_FIX=off` kapatır.
+- 0.2.9: `ULAK_FIX` gece `on`, gündüz `off` olarak schedule değişkeniyle değiştiriliyor. API'den
+  başlatılan pipeline schedule değişkenlerini almaz; bu yüzden divan yarıda kalan pipeline'ın kendi
+  değişkenlerine (webhook `object_attributes.variables`) bakar: `ULAK_FIX=off` ise başlatmaz,
+  başlatırsa `ULAK_*` / `UYGULAMA_*` değişkenlerini aynen aktarır (sınırlar, sürüm).
 - RUN_STALL_TIMEOUT (takılma denetimi) yerinde: webhook hiç gelmezse koşum yine o süre sonunda kapanır.
 
 ## Koşum test işinde bitirilir; report işi yedek (SW-3.5, 0.2.6)

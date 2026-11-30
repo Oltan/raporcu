@@ -11,6 +11,9 @@
      (0.2.8) Durum bitti sayılıyorsa (`success|failed|canceled|skipped`): o pipeline'ın hâlâ
      `running` koşumları `gitlab::yarida_kalanlari_kapat` ile `interrupted` (test işi yarıda kaldı,
      report işi koşmadı; ardından `after_finish`: canlı ekran temizlenir, triage, Jira).
+     (0.2.9) Pipeline'ın kendi değişkenleri (`object_attributes.variables`: Run pipeline formu,
+     schedule, API) okunur: `ULAK_FIX=off` ve `ULAK_DEGERLENDIR` `on` değilse fix başlatılmaz (gündüz
+     schedule'ı). Başlatılırsa `ULAK_*` ve `UYGULAMA_*` değişkenleri fix pipeline'ına aktarılır.
      `YARIDA_KALINCA_FIX` açık, `GITLAB_URL` ayarlı ve olayın `builds` listesinde `fix` aşamasında
      koşmuş iş yoksa (`gitlab::fix_isi_kostu_mu`) `gitlab::otomatik_fix_adayi` (yarıda kesilmiş, kalan
      senaryosu olan, auto-fix branch'i olmayan, daha önce başlatılmamış koşum; `runs.otomatik_fix_at`
