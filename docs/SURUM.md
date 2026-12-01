@@ -66,3 +66,4 @@ Java eklentisinin (`eklentiler/java/pom.xml`) kendi sürümü vardır ve yalnız
 | `v0.2.7` | `e9a97ba` | test işi yarıda kalınca fix işi (değerlendir/fix) de koşumu pipeline'dan bulur |
 | `v0.2.8` | `e43d28e` | test yarıda kalınca pipeline webhook'uyla divan koşumu "yarıda kesildi" yapar, fix işi koşmadıysa fix pipeline'ını başlatır (migration 0010) |
 | `v0.2.9` | `15d7d97` | yarıda kalan pipeline'da `ULAK_FIX=off` (gündüz schedule'ı) ise fix başlatılmaz; başlatılırsa `ULAK_*`/`UYGULAMA_*` değişkenleri aktarılır |
+| `v0.2.10` | `950eb53` | Jira bug şablonunda `{{surum}}` ve `{{yazilim}}` yer tutucuları |
