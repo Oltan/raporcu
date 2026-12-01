@@ -19,7 +19,8 @@ Kullanıcı rehberi: `docs/JIRA_DOORS_AYARLARI.md`.
 | `alanlar` | `{}` — Jira REST v2 `fields` biçiminde ek alanlar |
 
 `YER_TUTUCULAR`: senaryo, feature, doors, hata, hata_ilk_satir, adimlar, rapor, kosum_rapor, proje,
-branch, commit, kosum, tarih (değerleri `jira::vars` üretir). `yer_tutucular()` ayarlar sayfası için
+branch, commit, kosum, surum (koşumun `app_version`'ı, yoksa boş), yazilim (`app_name`, yoksa repo adı),
+tarih (değerleri `jira::vars` üretir). `yer_tutucular()` ayarlar sayfası için
 buna gereksinim önek adını (`YTET`) ve her ek önek adını (`YGÖ`) ekler. `Vars` = `BTreeMap<String, String>`.
 Eski kayıtlardaki `doors_label` alanı okunurken yok sayılır (label özelliği kaldırıldı).
 

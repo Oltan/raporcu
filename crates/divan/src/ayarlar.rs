@@ -63,6 +63,8 @@ pub const YER_TUTUCULAR: &[(&str, &str)] = &[
     ("branch", "branch"),
     ("commit", "commit (kısa)"),
     ("kosum", "koşum numarası"),
+    ("surum", "test edilen uygulama sürümü (UYGULAMA_SURUMU; yoksa boş)"),
+    ("yazilim", "yazılım adı (UYGULAMA_ADI; yoksa repo adı)"),
     ("tarih", "koşum tarihi"),
 ];
 

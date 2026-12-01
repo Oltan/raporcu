@@ -59,6 +59,8 @@ formunun ilk halinde kullanılır.
 | `{{adimlar}}` | `# adım` biçiminde numaralı liste |
 | `{{rapor}}`, `{{kosum_rapor}}` | senaryonun ve koşumun rapor linki |
 | `{{proje}}`, `{{branch}}`, `{{commit}}`, `{{kosum}}`, `{{tarih}}` | CI bilgisi |
+| `{{surum}}` | test edilen uygulamanın sürümü (`UYGULAMA_SURUMU`); yoksa boş |
+| `{{yazilim}}` | yazılım adı (`UYGULAMA_ADI`); yoksa repo adı |
 
 **Ek alanlar örneği:**
 
@@ -69,9 +71,16 @@ formunun ilk halinde kullanılır.
   "customfield_10200": { "value": "Yazılım" },
   "customfield_10301": "{{branch}}",
   "fixVersions": [{ "name": "2.4" }],
+  "versions": [{ "name": "{{surum}}" }],
   "labels": ["otomasyon"]
 }
 ```
+
+`versions` Jira'nın "Affects Version/s" alanıdır: `{{surum}}` testin koştuğu uygulama sürümüyle dolar.
+Bu sürüm Jira projesinde **sürüm olarak tanımlı** olmalı (Proje ayarları → Versions), yoksa Jira bug'ı
+reddeder ("Version name … is not valid"). Sürümleri Jira'da tutmuyorsanız bu satırı koymayın; sürümü
+açıklamaya yazmak yeterli (ör. `Sürüm: {{surum}}`). Koşumda sürüm yoksa `{{surum}}` boş kalır; `versions`
+alanı boş adla Jira'ya gider ve reddedilebilir.
 
 | Alan türü | Değer biçimi |
 |-----------|--------------|

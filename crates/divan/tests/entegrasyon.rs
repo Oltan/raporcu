@@ -993,14 +993,19 @@ async fn test_sw_6_3_auto_bug_uses_template_fields() {
     let url = fake_jira(log.clone()).await;
     let app = app_with(jira_cfg(url, divan::config::JiraMode::On));
     let form = format!(
-        "ozet={}&aciklama=x&alanlar={}",
+        "ozet={}&aciklama={}&alanlar={}",
         urlencoding::encode("{{proje}}: {{senaryo}}"),
-        urlencoding::encode(r#"{"customfield_10200": {"value": "Yazılım"}, "labels": ["otomasyon"]}"#)
+        urlencoding::encode("Yazılım: {{yazilim}} · sürüm {{surum}}"),
+        urlencoding::encode(r#"{"customfield_10200": {"value": "Yazılım"}, "labels": ["otomasyon"], "versions": [{"name": "{{surum}}"}]}"#)
     );
     let r = post_form(&app, "/admin/ayarlar/jira", &app.admin_cookie(), &form).await;
     assert_eq!(r.status(), StatusCode::SEE_OTHER);
-    app.ci_post(&format!("/api/ci/runs?{Q}"), "application/zip", zip_without_jira_tag())
-        .await;
+    app.ci_post(
+        &format!("/api/ci/runs?{Q}&app_version=2.1.0&app_name=Kontrol%20Yaz%C4%B1l%C4%B1m%C4%B1"),
+        "application/zip",
+        zip_without_jira_tag(),
+    )
+    .await;
     let mut created = vec![];
     for _ in 0..50 {
         settle().await;
@@ -1013,6 +1018,9 @@ async fn test_sw_6_3_auto_bug_uses_template_fields() {
     let f = &created[0]["fields"];
     assert_eq!(f["customfield_10200"]["value"], "Yazılım");
     assert!(f["summary"].as_str().unwrap().starts_with("ekip/javafx: "), "{f}");
+    // uygulama sürümü ve yazılım adı: açıklamada ve Jira "Affects Version/s" alanında
+    assert_eq!(f["description"], "Yazılım: Kontrol Yazılımı · sürüm 2.1.0", "{f}");
+    assert_eq!(f["versions"][0]["name"], "2.1.0");
     let labels = f["labels"].as_array().unwrap();
     assert_eq!(
         labels,
