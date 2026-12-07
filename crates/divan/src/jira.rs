@@ -676,11 +676,10 @@ pub struct BugInput<'a> {
 }
 
 pub fn vars(c: &Connection, public_url: &str, b: &BugInput) -> Result<ayarlar::Vars> {
-    type Satir = (String, String, Option<String>, String, Option<String>, Option<String>);
-    let (proje, branch, commit, tarih, surum, yazilim): Satir = c.query_row(
-        "SELECT p.path, r.branch, r.commit_sha, r.started_at, r.app_version, r.app_name FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?1",
+    let (proje, branch, commit, tarih): (String, String, Option<String>, String) = c.query_row(
+        "SELECT p.path, r.branch, r.commit_sha, r.started_at FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?1",
         [b.run_id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     let mut v = ayarlar::Vars::new();
     v.insert("senaryo".into(), b.scenario.to_string());
@@ -703,18 +702,10 @@ pub fn vars(c: &Connection, public_url: &str, b: &BugInput) -> Result<ayarlar::V
     );
     v.insert("rapor".into(), format!("{public_url}/scenarios/{}", b.scenario_id));
     v.insert("kosum_rapor".into(), format!("{public_url}/runs/{}", b.run_id));
-    v.insert("proje".into(), proje.clone());
+    v.insert("proje".into(), proje);
     v.insert("branch".into(), branch);
     v.insert("commit".into(), commit.map(|c| c.chars().take(8).collect()).unwrap_or_default());
     v.insert("kosum".into(), b.run_id.to_string());
-    // test edilen uygulamanın sürümü ve yazılım adı (UYGULAMA_SURUMU, UYGULAMA_ADI; yoksa boş / repo adı)
-    v.insert("surum".into(), surum.unwrap_or_default());
-    v.insert(
-        "yazilim".into(),
-        yazilim
-            .filter(|y| !y.trim().is_empty())
-            .unwrap_or_else(|| crate::yayin::proje_adi(&proje)),
-    );
     v.insert("tarih".into(), tarih.chars().take(16).collect::<String>().replace('T', " "));
     Ok(v)
 }
