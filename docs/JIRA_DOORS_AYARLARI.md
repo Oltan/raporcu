@@ -15,7 +15,13 @@ JIRA_MATCH_LABEL=divan                         # açılan bug'a eklenir, aramada
 JIRA_AUTO_CREATE=observe                      # off | observe (yalnızca kayıt) | on
 JIRA_MAX_BUGS_PER_RUN=3
 JIRA_REQUIRE_RETRY=true
+JIRA_VIDEO_MAX_MB=10                          # bug açılırken video da eklenir; daha büyüğü eklenmez; 0 = video yok
 ```
+
+Bug açılırken ekran görüntüsü ve senaryonun videosu issue'ya eklenir. Video `JIRA_VIDEO_MAX_MB`'tan
+büyükse eklenmez (raporda durur). Jira'nın kendi ek sınırı daha düşükse (Jira yöneticisi:
+*System → Attachments*) bu değeri ona göre ayarlayın; büyük video Jira'da reddedilir, bug yine açılır.
+Var olan bir bug'la eşleşmede yalnızca ekran görüntüsü eklenir.
 
 ## 2. Zorunlu alanları bulma
 

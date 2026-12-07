@@ -329,6 +329,7 @@ Başarısız senaryolar Jira bug'larıyla eşleşir, gerektiğinde bug açılır
 - Gereksinim (YTET/DOORS) ve ek kimlikler (YGÖ) yalnızca yer tutucuyla metne yazılır (`{{YTET}}`, `{{YGÖ}}`, eski `{{doors}}`); label olmaz (karar, `docs/KARARLAR.md`).
 - Jira label'ı reddederse bug label'sız açılır.
 - Bug açılırken ya da senaryo var olan bir bug'a bağlanırken ekran görüntüsü Jira issue'suna eklenir.
+- Ek (0.2.10): bug açılırken senaryonun videosu da eklenir (`JIRA_VIDEO_MAX_MB`, varsayılan 10; daha büyüğü ve 0'da eklenmez). Eşleşmede yalnızca ekran görüntüsü. Doğrulama: `test_sw_6_1_bug_has_doors_in_description_not_label_and_screenshot`, `test_sw_6_1_video_siniri_asilinca_eklenmez`.
 - Kabul: gereksinim numarası açıklamada görünür, label'da görünmez; label hatasında bug yine de açılır; ekran görüntüsü Jira issue'sunda görünür.
 - Test: B
 - Doğrulama: `test_sw_6_1_*`

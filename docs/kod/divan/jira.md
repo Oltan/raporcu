@@ -67,7 +67,11 @@ Her `failed` son deneme için:
    - **observe** (varsayılan): Jira'ya yazmaz; **taslak** hazırlar (`create_draft`, kaynak `kural`) + `jira_actions: acilacakti`.
    - **on**: bug açar, bağlar (`otomatik`), ekran görüntüsünü ekler; hata olursa `jira_actions: hata`.
 
-`create_for_scenario(c, paths, jira, sid, bug)`: formdan gelen bug'ı moddan bağımsız açar, bağlar (`admin`), ekran görüntüsünü ekler.
+`create_for_scenario(c, paths, jira, sid, bug)`: formdan gelen bug'ı moddan bağımsız açar, bağlar (`admin`),
+ekran görüntüsünü ve (0.2.10) senaryonun ilk silinmemiş videosunu (`video-<sid>.<uzantı>`) ekler.
+Video `JIRA_VIDEO_MAX_MB`'tan (varsayılan 10, 0 = kapalı) büyükse eklenmez, INFO log ("sınırdan büyük;
+raporda duruyor"). Video yalnızca yeni açılan bug'a gider; eşleşmede (`process_run`) her gece biriktirmemek
+için yalnızca ekran görüntüsü.
 
 ## Rapor özeti (SW-6.2)
 `kosum_issuelari(c, koşum, yalnız?)`: son denemelerin `jira_keys`'i + `bug_links`, anahtara göre gruplu

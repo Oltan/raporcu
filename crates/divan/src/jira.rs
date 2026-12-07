@@ -23,6 +23,8 @@ pub struct Jira {
     match_label: Option<String>,
     secrets: Vec<String>,
     agent: ureq::Agent,
+    /// bug açılınca eklenecek videonun üst sınırı (bayt); 0 = video eklenmez
+    video_max: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -71,6 +73,7 @@ impl Jira {
             match_label: cfg.jira_match_label.clone(),
             secrets: cfg.secrets(),
             agent: crate::gitlab::agent(),
+            video_max: cfg.jira_video_max_mb.saturating_mul(1024 * 1024),
         })
     }
 
@@ -791,6 +794,27 @@ fn screenshot(c: &Connection, paths: &Paths, sid: i64) -> Option<(String, Vec<u8
     Some((format!("ekran-{sid}.png"), data))
 }
 
+/// Senaryonun ilk (silinmemiş) videosu. Sınırı aşarsa eklenmez: `Err(boyut)`.
+fn video(c: &Connection, paths: &Paths, sid: i64, max: u64) -> Option<Result<(String, Vec<u8>), u64>> {
+    if max == 0 {
+        return None;
+    }
+    let (run_id, source): (i64, String) = c
+        .query_row(
+            "SELECT run_id, source FROM attachments WHERE scenario_id = ?1 AND mime LIKE 'video/%' AND deleted_at IS NULL ORDER BY id LIMIT 1",
+            [sid],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok()?;
+    let yol = paths.attachment(run_id, &source);
+    let boyut = std::fs::metadata(&yol).ok()?.len();
+    if boyut > max {
+        return Some(Err(boyut));
+    }
+    let uzanti = std::path::Path::new(&source).extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+    Some(Ok((format!("video-{sid}.{uzanti}"), std::fs::read(&yol).ok()?)))
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct MatchReport {
     pub linked_by_tag: usize,
@@ -974,6 +998,21 @@ pub fn create_for_scenario(c: &Connection, paths: &Paths, j: &Jira, sid: i64, bu
     tracing::info!(run_id = s.run_id, senaryo_id = sid, issue = %k, "Jira bug'ı açıldı");
     if let Some((n, d)) = screenshot(c, paths, sid) {
         let _ = j.attach(&k, &n, &d);
+    }
+    // video yalnızca yeni açılan bug'a (eşleşmede her gece eklenip birikmesin)
+    match video(c, paths, sid, j.video_max) {
+        Some(Ok((n, d))) => {
+            if j.attach(&k, &n, &d).is_ok() {
+                tracing::info!(issue = %k, boyut = d.len(), "video Jira bug'ına eklendi");
+            }
+        }
+        Some(Err(boyut)) => tracing::info!(
+            issue = %k,
+            boyut_mb = boyut / (1024 * 1024),
+            sinir_mb = j.video_max / (1024 * 1024),
+            "video Jira'ya eklenmedi: sınırdan büyük (JIRA_VIDEO_MAX_MB); raporda duruyor"
+        ),
+        None => {}
     }
     Ok(k)
 }

@@ -26,6 +26,7 @@ log/hata/Debug çıktısında `***` görünür (SW-9.2).
 | `JIRA_MATCH_LABEL` | jira_match_label: açılan bug'a eklenen ve aramada aranan label; `off`/`kapali` → yok | `divan` |
 | `JIRA_AUTO_CREATE` | `off`/`kapali`, `observe`/`gozlem` (varsayılan), `on`/`acik` | observe |
 | `JIRA_MAX_BUGS_PER_RUN`, `JIRA_REQUIRE_RETRY` | otomatik bug sınırları | 3, true |
+| `JIRA_VIDEO_MAX_MB` | bug açılırken eklenen videonun üst sınırı (MB); 0 = video eklenmez | 10 |
 | `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`, `MAIL_TO` (`,` ya da `;` ayrılmış), `DRY_RUN` | e-posta | port 25 |
 | `TRIAGE_AUTO_CONFIDENCE`, `FLAKY_WINDOW` | triage eşiği, flaky penceresi (koşum) | 0.7, 10 |
 | `DOORS_DXL` | doors_dxl: DXL betiği ucu ve düğmesi | false |

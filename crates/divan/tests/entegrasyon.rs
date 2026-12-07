@@ -137,6 +137,8 @@ async fn test_sw_5_3_smtp_send_when_not_dry_run() {
 struct JiraLog {
     created: Vec<Value>,
     attachments: Vec<String>,
+    /// eklenen dosyaların adları (multipart filename)
+    ek_adlari: Vec<String>,
     searches: Vec<String>,
     reject_labels: bool,
     search_hit: Option<String>,
@@ -186,8 +188,17 @@ async fn fake_jira(log: JL) -> String {
         let key = format!("BUG-{}", g.created.len());
         (StatusCode::CREATED, Json(json!({ "key": key })))
     }
-    async fn attach(State(l): State<JL>, Path(k): Path<String>) -> Json<Value> {
-        l.lock().unwrap().attachments.push(k);
+    async fn attach(State(l): State<JL>, Path(k): Path<String>, body: axum::body::Bytes) -> Json<Value> {
+        let govde = String::from_utf8_lossy(&body);
+        let ad = govde
+            .split("filename=\"")
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .unwrap_or("")
+            .to_string();
+        let mut g = l.lock().unwrap();
+        g.attachments.push(k);
+        g.ek_adlari.push(ad);
         Json(json!([]))
     }
     async fn search(State(l): State<JL>, axum::extract::RawQuery(q): axum::extract::RawQuery) -> Json<Value> {
@@ -370,7 +381,13 @@ async fn test_sw_6_1_bug_has_doors_in_description_not_label_and_screenshot() {
         "yalnızca eşleşme label'ı; gereksinim numarası label olmaz"
     );
     assert!(f["description"].as_str().unwrap().contains("DOORS-1003"));
-    assert_eq!(g.attachments, vec!["BUG-1"], "ekran görüntüsü issue'ya eklendi");
+    // yeni açılan bug'a ekran görüntüsü ve video
+    assert_eq!(g.attachments, vec!["BUG-1", "BUG-1"], "ekran görüntüsü ve video issue'ya eklendi");
+    assert!(
+        g.ek_adlari[0].starts_with("ekran-") && g.ek_adlari[1].starts_with("video-"),
+        "{:?}",
+        g.ek_adlari
+    );
     assert!(g.auth[0].starts_with("Bearer "));
 }
 
@@ -1134,7 +1151,7 @@ async fn test_sw_6_3_draft_prepared_then_opened_with_one_click() {
         let f = &g.created[0]["fields"];
         assert_eq!(f["summary"], "[E2E] Yanlış şifrede özel mesaj");
         assert_eq!(f["priority"]["name"], "Major");
-        assert_eq!(g.attachments, vec!["BUG-1"]);
+        assert_eq!(g.attachments, vec!["BUG-1", "BUG-1"], "ekran görüntüsü + video");
     }
     let d = drafts(&app).await;
     assert_eq!((d[0].1.as_str(), d[0].3.as_deref()), ("acildi", Some("BUG-1")));
@@ -1390,4 +1407,23 @@ async fn test_sw_3_5_yarida_kalan_test_pipeline_bitince_kapanir_ve_fix_baslar() 
     assert_eq!(run_json(&app, id3).await["kosum"]["status"], "interrupted");
     assert_eq!(got.lock().unwrap().len(), 1, "ULAK_FIX=off olan pipeline için fix başlatılmaz");
     assert!(!log_lines("ULAK_FIX=off: yarıda kalsa da fix başlatılmaz").is_empty());
+}
+
+#[tokio::test]
+async fn test_sw_6_1_video_siniri_asilinca_eklenmez() {
+    let log: JL = Default::default();
+    let url = fake_jira(log.clone()).await;
+    // JIRA_VIDEO_MAX_MB=0: video eklenmez, yalnızca ekran görüntüsü
+    let app = app_with(move |c| {
+        jira_cfg(url, divan::config::JiraMode::Observe)(c);
+        c.jira_video_max_mb = 0;
+    });
+    let id = upload_zip(&app, zip_without_jira_tag()).await;
+    settle().await;
+    let sid = scenario_id(&run_json(&app, id).await, "Yanlış şifrede özel mesaj");
+    post_form(&app, &format!("/admin/scenarios/{sid}/jira"), &app.admin_cookie(), "").await;
+    let g = log.lock().unwrap();
+    assert_eq!(g.created.len(), 1);
+    assert_eq!(g.ek_adlari.len(), 1, "{:?}", g.ek_adlari);
+    assert!(g.ek_adlari[0].starts_with("ekran-"));
 }

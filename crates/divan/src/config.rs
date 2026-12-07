@@ -79,6 +79,9 @@ pub struct Config {
     pub jira_match_label: Option<String>,
     pub jira_mode: JiraMode,
     pub jira_max_per_run: usize,
+    /// Bug açılırken senaryonun videosu da eklenir; bu boyuttan (MB) büyükse eklenmez
+    /// (`JIRA_VIDEO_MAX_MB`, varsayılan 10 = Jira Server/DC'nin varsayılan ek sınırı; 0 kapatır).
+    pub jira_video_max_mb: u64,
     pub jira_require_retry: bool,
 
     pub smtp_host: Option<String>,
@@ -160,6 +163,7 @@ impl Config {
             },
             jira_mode,
             jira_max_per_run: parse("JIRA_MAX_BUGS_PER_RUN", 3)?,
+            jira_video_max_mb: parse("JIRA_VIDEO_MAX_MB", 10)?,
             jira_require_retry: parse("JIRA_REQUIRE_RETRY", true)?,
             smtp_host: var("SMTP_HOST"),
             smtp_port: parse("SMTP_PORT", 25)?,
@@ -221,6 +225,7 @@ impl Config {
             jira_match_label: Some("divan".into()),
             jira_mode: JiraMode::Observe,
             jira_max_per_run: 3,
+            jira_video_max_mb: 10,
             jira_require_retry: true,
             smtp_host: None,
             smtp_port: 25,
