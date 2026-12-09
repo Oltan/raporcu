@@ -1,1 +1,1 @@
-7fef95737a90205cb0cb86c205022e85bd06c534e235f81f92adc05aaf103bbc  divan-test-destek-1.1.0.jar
+df4fe781e6f60d099be886387c938bce1f1436d01bd52304e54289a1ba11b0a8  divan-test-destek-1.2.0.jar

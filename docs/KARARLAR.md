@@ -255,3 +255,16 @@ varsayımlarla uygulandı. Hepsi yapılandırmayla değiştirilebilir; yanıt ge
   `timeout` verilir; model çökerse art arda zaman aşımı koruması kalanları bırakır.
 - Değişken adı `ulak-fix-max` gibi yazılırsa da okunur (uyarıyla): sahada değişkenin "çalışmaması"
   ad yazımından olabiliyordu.
+
+## Sıralı koşu tek JVM'de (SW-3.7, 0.2.11)
+- İstek: senaryolar verilen tag sırasıyla koşsun. Eski yöntem (her tag için ayrı `mvn test`) her
+  satırda JVM'i ve test edilen uygulamayı yeniden açıyordu; kullanıcının uygulaması bir kez açılıp
+  senaryolar aynı oturumda devam ediyor. Bu yüzden ayrı Maven koşusu reddedildi.
+- Seçilen: test projesinde `SiraliKosucu` (JUnit testi) Cucumber'ın komut satırı girişini
+  (`io.cucumber.core.cli.Main.run`) aynı JVM'de parça parça çağırır. Örnek projede denendi: aynı JVM,
+  sıra doğru, Allure sonuçları ve canlı olaylar birikiyor, `historyId` normal koşuyla aynı (geçmiş kopmuyor).
+- Sıra kaynağı `ULAK_TAGS`'in en dış `or`'ları (yazılış sırası); yoksa `features.txt` satırları.
+  Bir senaryo birden çok parçaya uyuyorsa yalnızca ilkinde koşar.
+- Tekrar deneme parça içinde yapılır (`ULAK_SIRA_TEKRAR`); surefire'ın `rerunFailingTestsCount`'u
+  kapatılır, yoksa tek kalan senaryo bütün sırayı baştan koştururdu.
+- Varsayılan kapalı (`ULAK_SIRA=off`); kapalıyken davranış değişmez.

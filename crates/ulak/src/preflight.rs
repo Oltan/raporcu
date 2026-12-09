@@ -232,6 +232,22 @@ pub fn check(project: &Path) -> Report {
         );
     }
 
+    // SW-3.7: sıralı koşu test projesinde SiraliKosucu'dan türeyen bir sınıf ister
+    if matches!(
+        crate::ctx::env("ULAK_SIRA").as_deref().map(str::to_lowercase).as_deref(),
+        Some("on" | "true" | "1")
+    ) {
+        if grep_tree(&test_dir, &[".java"], "SiraliKosucu") {
+            r.ok.push("Sıralı koşucu (SiraliKosucu) ekli".into());
+        } else {
+            r.warnings.push(
+                "ULAK_SIRA=on ama test projesinde SiraliKosucu yok: hiçbir senaryo koşmaz. Eklenecek sınıf: \
+                 public class SiraliKosucuTest extends divan.destek.SiraliKosucu {} (divan-test-destek 1.2.0)"
+                    .into(),
+            );
+        }
+    }
+
     let lower = pom.to_lowercase();
     if [
         "openjfx-monocle",

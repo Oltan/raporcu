@@ -13,6 +13,15 @@ testleri koşar (SW-1.2, 1.6, 1.7).
    yalnızca o adlı senaryo beklenir ve Maven'a `-Dcucumber.filter.name=^<ad>$` (`filtre::Filtre::Ad`)
    eklenir; `ULAK_TAGS` ve `features.txt` kullanılmaz. Yoksa tag ifadesi: `ULAK_TAGS` (geçerli olmalı)
    ya da `features.txt`.
+   **Sıralı koşu (SW-3.7, `ULAK_SIRA=on`):** `sira_ifadeleri` `ULAK_TAGS`'i en dış `or`'lardan (yoksa
+   `features.txt` satırlarını) sırayla alır; iki parçadan azsa normal yol. Parçalar
+   `gherkin::sirali_parcalar` ile dışlayıcı yapılır, beklenen liste ilk uyduğu parçaya göre sıralanır,
+   log: `sıralı koşu (tek JVM, ULAK_SIRA): 1) … 2) …`. Test komutuna tag filtresi yerine
+   `sira_argumanlari`: parçalar `.ulak/sira.txt`'e (satır başına bir) yazılır ve
+   `-Dulak.sira.dosya=<mutlak yol> -Dulak.sira.tekrar=<ULAK_SIRA_TEKRAR, 1> -Drerun.count=0
+   -Dsurefire.rerunFailingTestsCount=0 -Dtest=<ULAK_SIRA_SINIF, SiraliKosucuTest>
+   -Dsurefire.failIfNoSpecifiedTests=false` eklenir (`ULAK_EXTRA_ARGS`'tan sonra; dosya, Windows'ta
+   `mvn.cmd`'den geçen argümanlarda `|`/parantez sorununu önler). `ULAK_SENARYO` varken sıra kullanılmaz.
 4. Beklenen senaryolar `gherkin::plan` ile; `POST /api/ci/runs/start` (CiInfo + `total` +
    `expected`), yeniden denemeli. Başarı → `run.json` + `ulak.env`, "koşum açıldı … Canlı
    durum: <rapor>/live". Sürüm uyumsuzsa çıkış 2. Sunucuya ulaşılamazsa UYARI, testler yine koşar.
@@ -43,7 +52,7 @@ Test komutu ve izleyici iptalde kapatılmak üzere kaydedilir; koşum açılınc
     değilse test komutunun çıkış kodu (kalan senaryo → 1, iş kırmızı; report/fix yine çalışır).
 
 ## Testler
-`test_sw_1_7_memory_limits_in_test_command`, `test_sw_1_7_oom_detected`; prova SW-1.x, 3.1, 3.2.
+`test_sw_1_7_memory_limits_in_test_command`, `test_sw_1_7_oom_detected`; prova SW-1.x, 3.1, 3.2, 3.7.
 
 ## Python karşılığı
 `subprocess.Popen(cmd, stdout=PIPE, stderr=STDOUT, text=True, encoding="utf-8")`, satır satır okuma; izleyici `subprocess.Popen([sys.executable, …, "watch"])` (PyInstaller ikilisinde `sys.executable` ikilinin kendisi). Windows oturum kontrolü `os.environ.get("SESSIONNAME")`, yoksa `ctypes.windll.kernel32.ProcessIdToSessionId`; `getpass.getuser()`.

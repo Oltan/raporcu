@@ -15,7 +15,7 @@ fn oku(p: &str) -> String {
 
 #[test]
 fn test_sw_11_3_ornek_proje_kopyalari_eklentiyle_ayni() {
-    for ad in ["CanliOlayEklentisi.java", "VideoKaydi.java"] {
+    for ad in ["CanliOlayEklentisi.java", "VideoKaydi.java", "SiraliKosucu.java"] {
         let eklenti = oku(&format!("eklentiler/java/src/main/java/divan/destek/{ad}"));
         let ornek = oku(&format!("ornek-test-projesi/src/test/java/com/ornek/test/{ad}")).replace("com.ornek.test", "divan.destek");
         assert!(

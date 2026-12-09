@@ -21,7 +21,7 @@ Kısaltmalar:
 - Durum: `YAPILACAK`, `KISMEN` (başlandı, eksik kısmı var), `MEVCUT` (bitti, testi geçiyor)
 - Test: B birim, E entegrasyon, P prova (yerelde CI benzetimi), U uçtan uca, M manuel
 
-Toplam 59 yazılım gereksinimi var: 34 MEVCUT, 24 KISMEN, 1 YAPILACAK. KISMEN olanların eksik kısmı (GitLab, Windows VM, gerçek Jira/OpenCode/SMTP) `docs/PILOT_KONTROL_LISTESI.md` içindedir; açık sorulardaki varsayımlar `docs/KARARLAR.md` içindedir.
+Toplam 60 yazılım gereksinimi var: 34 MEVCUT, 25 KISMEN, 1 YAPILACAK. KISMEN olanların eksik kısmı (GitLab, Windows VM, gerçek Jira/OpenCode/SMTP) `docs/PILOT_KONTROL_LISTESI.md` içindedir; açık sorulardaki varsayımlar `docs/KARARLAR.md` içindedir.
 
 ## Çalışma kuralları
 
@@ -213,6 +213,15 @@ Testler koşarken hangi senaryonun geçtiği, hangisinin kaldığı anlık gör�
 - Test: B, U
 - Doğrulama: `test_sw_3_6_pipeline_status_on_dashboard`, e2esmoke
 - Not: Webhook işleme ve panel testleri geçer; gerçek GitLab webhook'u ile U testi bekliyor.
+
+### SW-3.7 [KISMEN] Senaryoları verilen sırayla, tek JVM'de koşturma
+- `ULAK_SIRA=on` iken senaryolar `ULAK_TAGS`'teki (en dıştaki `or`'lar) ya da `features.txt`'teki satır sırasıyla koşar. Test edilen uygulama bir kez açılır; parçalar arasında JVM ve uygulama kapanmaz.
+- Her parça önceki parçalarda koşanları dışarıda bırakır (`(t_k) and not (t_1 or …)`): bir senaryo bir kez koşar. Kalan senaryolar parçanın hemen ardından yeniden denenir (`ULAK_SIRA_TEKRAR`, varsayılan 1); surefire'ın tüm sınıfı yeniden koşması kapatılır.
+- Test projesine `SiraliKosucuTest extends divan.destek.SiraliKosucu` eklenir (divan-test-destek 1.2.0); `ulak preflight` yoksa uyarır. Divan'da tek koşum; beklenen liste koşu sırasında.
+- Kabul: `ULAK_TAGS="@b or @a"` ile @b'li senaryolar @a'lılardan önce, aynı test JVM'inde koşar.
+- Test: B, U
+- Doğrulama: `test_sw_3_7_ust_duzey_or_sirayla_bolunur`, `test_sw_3_7_sirali_parcalar_bir_senaryoyu_bir_kez_kosturur`, rehearse SW-3.7; örnek projede Xvfb ile gerçek koşu (Linux).
+- Not: Windows runner'da denenmedi.
 
 ---
 

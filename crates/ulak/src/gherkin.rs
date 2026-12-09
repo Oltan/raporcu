@@ -239,6 +239,53 @@ impl<'a> Parser<'a> {
 }
 
 /// features.txt: her satır bir tag ifadesi; boş ve `#` satırları yok sayılır. Satırlar `or` ile birleşir.
+/// Tag ifadesini en dıştaki `or`'lardan, yazılış sırasıyla parçalara ayırır
+/// (`@a or (@b and @c) or @d` → `@a`, `(@b and @c)`, `@d`). Parantez içindeki `or`'lara dokunmaz.
+pub fn ust_duzey_or_parcalari(s: &str) -> Vec<String> {
+    let spaced = s.replace('(', " ( ").replace(')', " ) ");
+    let mut parcalar = Vec::new();
+    let mut simdiki: Vec<&str> = Vec::new();
+    let mut derinlik = 0i32;
+    for t in spaced.split_whitespace() {
+        match t {
+            "(" => derinlik += 1,
+            ")" => derinlik -= 1,
+            "or" if derinlik == 0 => {
+                parcalar.push(parca_metni(&simdiki));
+                simdiki.clear();
+                continue;
+            }
+            _ => {}
+        }
+        simdiki.push(t);
+    }
+    parcalar.push(parca_metni(&simdiki));
+    parcalar.retain(|p| !p.is_empty());
+    parcalar
+}
+
+fn parca_metni(t: &[&str]) -> String {
+    t.join(" ").replace("( ", "(").replace(" )", ")")
+}
+
+/// SW-3.7: sıralı koşu parçaları. k. parça önceki parçalarda koşanları dışarıda bırakır:
+/// `(t_k) and not ((t_1) or … or (t_{k-1}))`, böylece bir senaryo yalnızca bir kez, ilk
+/// uyduğu parçada koşar.
+pub fn sirali_parcalar(ifadeler: &[String]) -> Vec<String> {
+    ifadeler
+        .iter()
+        .enumerate()
+        .map(|(k, t)| {
+            if k == 0 {
+                format!("({t})")
+            } else {
+                let once = ifadeler[..k].iter().map(|o| format!("({o})")).collect::<Vec<_>>().join(" or ");
+                format!("({t}) and not ({once})")
+            }
+        })
+        .collect()
+}
+
 pub fn read_features_txt(path: &Path) -> anyhow::Result<Option<(Vec<String>, TagExpr)>> {
     let Ok(text) = std::fs::read_to_string(path) else { return Ok(None) };
     let lines: Vec<String> = text
@@ -259,6 +306,29 @@ mod tests {
 
     fn ornek() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ornek-test-projesi")
+    }
+
+    #[test]
+    fn test_sw_3_7_ust_duzey_or_sirayla_bolunur() {
+        assert_eq!(
+            ust_duzey_or_parcalari("@b or (@c and (@d or @e)) or not @a"),
+            vec!["@b", "(@c and (@d or @e))", "not @a"]
+        );
+        assert_eq!(ust_duzey_or_parcalari("@tek"), vec!["@tek"]);
+    }
+
+    #[test]
+    fn test_sw_3_7_sirali_parcalar_bir_senaryoyu_bir_kez_kosturur() {
+        let p = sirali_parcalar(&["@b".into(), "@a".into(), "@a or @c".into()]);
+        assert_eq!(p[0], "(@b)");
+        assert_eq!(p[1], "(@a) and not ((@b))");
+        assert_eq!(p[2], "(@a or @c) and not ((@b) or (@a))");
+        let tags = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        let hem_a_hem_b = tags(&["b", "a"]);
+        let eslesen: Vec<bool> = p.iter().map(|e| TagExpr::parse(e).unwrap().eval(&hem_a_hem_b)).collect();
+        assert_eq!(eslesen, vec![true, false, false]);
+        // her parça Cucumber'ın da okuyacağı geçerli bir ifade
+        assert!(TagExpr::parse(&p[2]).unwrap().eval(&tags(&["c"])));
     }
 
     #[test]

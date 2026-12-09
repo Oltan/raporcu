@@ -24,9 +24,14 @@ parantez, fazla parça → açık hata. `eval(tag kümesi)`, `tags()` (ifadedeki
 Her satır bir ifade, `#` sonrası yorum, boşlar atlanır; satırlar `(a) or (b)` olarak birleşir.
 Dosya yoksa ya da boşsa yok.
 
+## `ust_duzey_or_parcalari(ifade)` ve `sirali_parcalar(ifadeler)` (SW-3.7)
+İfade en dıştaki `or`'lardan, yazılış sırasıyla bölünür; parantez içindeki `or`'lara dokunulmaz
+(`@a or (@b or @c) or @d` → `@a`, `(@b or @c)`, `@d`). `sirali_parcalar`: k. parça
+`(t_k) and not ((t_1) or … or (t_{k-1}))`; böylece bir senaryo yalnızca ilk uyduğu parçada koşar.
+
 ## Testler
 `test_sw_3_1_counts_scenarios_and_outline_rows` (örnek proje: 7), `test_sw_3_1_tag_filter`,
-`test_sw_1_5_tag_expression_errors`, `test_sw_3_1_examples_tags_and_rules`.
+`test_sw_1_5_tag_expression_errors`, `test_sw_3_1_examples_tags_and_rules`, `test_sw_3_7_*`.
 
 ## Python karşılığı
 Aynı satır tabanlı ayrıştırıcı ~150 satır; tag ifadesi için küçük özyinelemeli ayrıştırıcı. Resmî `gherkin-official` paketi de kullanılabilir (Türkçe anahtar kelimeleri destekler).

@@ -632,6 +632,7 @@ fn main() -> Result<()> {
     );
 
     senaryo_filtresi(&mut ck, &server, &ulak_path, root)?;
+    sirali_kosu(&mut ck, &server, &ulak_path, root)?;
     #[cfg(unix)]
     is_iptali(&mut ck, &server, &ulak_path, root)?;
     artifact_kurtarma(&mut ck, &server, &ulak_path, root)?;
@@ -905,6 +906,76 @@ fn surec_var(parca: &str, proj: &Path) -> bool {
             })
         })
         .unwrap_or(false)
+}
+
+/// SW-3.7: `ULAK_SIRA=on`: senaryolar tek JVM'de ULAK_TAGS sırasıyla koşar; ulak Maven'a parça
+/// dosyasını ve SiraliKosucuTest'i verir, Cucumber tag filtresini ve surefire tekrarını vermez.
+fn sirali_kosu(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Result<()> {
+    println!("\n-- Sıralı koşu (ULAK_SIRA, tek JVM)");
+    let proj = project_copy(root, "proje-sira")?;
+    let env_out = root.join("env-sira.json");
+    let mut s = Ulak::new(ulak, &proj, &server.url());
+    s.set("ULAK_TEST_COMMAND", fake_cmd(&sample_dir(), 0, &env_out, ""))
+        .set("ULAK_FORCE_MAVEN_ARGS", "1")
+        .set("ULAK_XVFB", "off")
+        .set("ULAK_SIRA", "on")
+        .set("ULAK_TAGS", "@DOORS-1005 or @giris")
+        .set("CI_PROJECT_PATH", "prova/sira")
+        .set("CI_PROJECT_ID", "4747");
+    let pf = s.run(&["preflight"])?;
+    ck.check(
+        "SW-3.7",
+        "preflight sıralı koşucunun test projesinde olduğunu görür",
+        pf.text.contains("Sıralı koşucu (SiraliKosucu) ekli"),
+        &pf.text,
+    );
+    let o = s.run(&["start"])?;
+    let info: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&env_out)?)?;
+    let args: Vec<String> = info["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap_or("").to_string())
+        .collect();
+    let var = |on: &str| args.iter().any(|a| a.starts_with(on));
+    ck.check(
+        "SW-3.7",
+        "Maven'a sıra dosyası ve SiraliKosucuTest gider; tag filtresi ve surefire tekrarı gitmez",
+        var("-Dulak.sira.dosya=")
+            && var("-Dtest=SiraliKosucuTest")
+            && var("-Drerun.count=0")
+            && var("-Dulak.sira.tekrar=1")
+            && !var("-Dcucumber.filter.tags="),
+        args.join(" "),
+    );
+    let sira = std::fs::read_to_string(proj.join(".ulak/sira.txt")).unwrap_or_default();
+    ck.check(
+        "SW-3.7",
+        "parçalar yazılış sırasıyla; sonraki parça öncekini dışarıda bırakır",
+        sira.lines().collect::<Vec<_>>() == ["(@DOORS-1005)", "(@giris) and not ((@DOORS-1005))"],
+        &sira,
+    );
+    ck.check(
+        "SW-3.7",
+        "ulak start logunda koşu sırası",
+        o.text.contains("sıralı koşu (tek JVM, ULAK_SIRA): 1) @DOORS-1005  2) @giris"),
+        o.text.lines().find(|l| l.contains("sıralı")).unwrap_or("satır yok"),
+    );
+    // sınıf yoksa preflight uyarır (hiçbir senaryo koşmazdı)
+    let proj2 = project_copy(root, "proje-sira-yok")?;
+    for ad in ["SiraliKosucu.java", "SiraliKosucuTest.java"] {
+        let _ = std::fs::remove_file(proj2.join("src/test/java/com/ornek/test").join(ad));
+    }
+    let mut s2 = Ulak::new(ulak, &proj2, &server.url());
+    s2.set("ULAK_SIRA", "on");
+    let pf2 = s2.run(&["preflight"])?;
+    ck.check(
+        "SW-3.7",
+        "ULAK_SIRA=on ama SiraliKosucu yoksa preflight uyarır",
+        pf2.text.contains("ULAK_SIRA=on ama test projesinde SiraliKosucu yok"),
+        &pf2.text,
+    );
+    Ok(())
 }
 
 /// SW-7.2: auto-fix pipeline'ı (`ulak fix` push'ta `ULAK_SENARYO` verir): `ulak start` yalnızca o

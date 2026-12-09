@@ -38,6 +38,10 @@ variables:
   ULAK_TAGS:
     value: ""
     description: "Koşulacak senaryolar (Cucumber tag ifadesi). Boş = hepsi. Ör: @giris · @giris or @siparis · @siparis and not @yavas · @YTET_1234"
+  # SW-3.7: "on" = senaryolar ULAK_TAGS'teki sırayla (ör. "@giris or @kullanici or @rapor": önce
+  # @giris'liler), tek JVM'de koşar; uygulama bir kez açılır. Test projesinde
+  # SiraliKosucuTest (divan-test-destek 1.2.0) olmalı. ULAK_TAGS boşsa features.txt satır sırası.
+  ULAK_SIRA: "off"
   # Test edilen uygulamanın sürümü (Nexus'taki jar). Boş = pom.xml'deki <uygulama.version>.
   # ulak bunu divan'a da gönderir: raporda "Uygulama 1.5.0", aramada ve CSV'de süzülebilir.
   UYGULAMA_SURUMU:

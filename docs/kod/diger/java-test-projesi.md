@@ -45,6 +45,19 @@ ffmpeg ile ekran kaydı: Linux `x11grab` (`$DISPLAY`, Xvfb), Windows `gdigrab de
 `sakla=true` (senaryo kaldı) ise baytları döner, geçici dosyayı her durumda siler. ffmpeg yoksa
 test etkilenmez.
 
+## SiraliKosucu.java / SiraliKosucuTest.java (SW-3.7)
+`eklentiler/java`'daki `divan.destek.SiraliKosucu`'nun kopyası (paket `com.ornek.test`;
+`crates/common/tests/java_eklenti.rs` aynı kaldığını denetler) ve ondan türeyen boş
+`SiraliKosucuTest`. JUnit 5 testi: `ulak.sira.dosya` (satır başına bir tag ifadesi) ya da `ulak.sira`
+(`|` ile ayrılmış) yoksa **atlanır** (normal `mvn test` senaryoları iki kez koşmasın). Varsa her ifade
+için aynı JVM'de `io.cucumber.core.cli.Main.run(argv, contextClassLoader)` çağrılır: `--glue` ve
+`--plugin`'ler `cucumber.glue` / `cucumber.plugin` sistem özelliğinden, yoksa
+`junit-platform.properties`'ten (virgülle ayrılmış), ayrıca `rerun:target/ulak-sira/rerun-<k>.txt`;
+`--tags <ifade>`, feature yolu `ulak.sira.features` (varsayılan `classpath:features`). Parça kaldıysa
+ve `ulak.sira.tekrar` > 0 ise rerun dosyasıyla (`@dosya`) o kadar kez hemen yeniden koşulur (Allure'da
+deneme). Son çıkış kodu 0 olmayan parçalar listelenip test başarısız olur. Static alanlar (açık uygulama,
+`Stage`) parçalar arasında korunur; Allure sonuçları ve canlı olay dosyası birikerek yazılır.
+
 ## GirisAdimlari.java
 Adım tanımları (`@Given "giriş ekranı açık"`, `@When "kullanıcı adı {string} ve şifre {string}
 girilirse"`, `"giriş butonuna basılırsa"`, `@Then "{string} mesajı görünür"`, …). Seçiciler `#fxId`

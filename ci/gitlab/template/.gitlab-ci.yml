@@ -45,6 +45,7 @@ variables:
   GET_SOURCES_ATTEMPTS: "5"
   ARTIFACT_DOWNLOAD_ATTEMPTS: "5"
   # ULAK_TAGS: "@smoke"           # boşsa features.txt kullanılır
+  # ULAK_SIRA: "on"               # ULAK_TAGS/features.txt sırasıyla, tek JVM'de (SiraliKosucuTest gerekir)
   # ULAK_FIX: "off"               # self-healing'i (ve LLM değerlendirmesini) kapatmak için
   # ULAK_DEGERLENDIR: "off"       # yalnızca LLM değerlendirmesini kapatmak için; ULAK_FIX=off iken "on" yalnızca onu açar
   # SW-7.2: self-healing'in açtığı auto-fix/... branch'inin pipeline'ı test ve report'u kendiliğinden koşar.

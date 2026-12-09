@@ -29,6 +29,47 @@ pub fn tag_expression(c: &Ctx) -> Result<Option<String>> {
         .map(|(lines, _)| lines.iter().map(|l| format!("({l})")).collect::<Vec<_>>().join(" or ")))
 }
 
+/// SW-3.7: `ULAK_SIRA=on` iken senaryolar tek JVM'de, `ULAK_TAGS`'teki (en dış `or`'lar) ya da
+/// `features.txt`'teki satır sırasıyla koşar. Dönen değer sıradaki tag ifadeleri (dışlayıcı değil,
+/// yazıldığı gibi); iki parçadan azsa sıranın anlamı yok, `None`.
+pub fn sira_ifadeleri(c: &Ctx) -> Result<Option<Vec<String>>> {
+    if !matches!(
+        env("ULAK_SIRA").as_deref().map(str::to_lowercase).as_deref(),
+        Some("on" | "true" | "1")
+    ) {
+        return Ok(None);
+    }
+    let ifadeler = match env("ULAK_TAGS") {
+        Some(t) => {
+            gherkin::TagExpr::parse(&t)?;
+            gherkin::ust_duzey_or_parcalari(&t)
+        }
+        None => gherkin::read_features_txt(&c.project_dir.join("features.txt"))?
+            .map(|(lines, _)| lines)
+            .unwrap_or_default(),
+    };
+    Ok((ifadeler.len() > 1).then_some(ifadeler))
+}
+
+/// Sıralı koşunun Maven argümanları. Parçalar dosyaya yazılır (Windows'ta `mvn.cmd` üzerinden
+/// geçen argümanlarda `|`, `(` gibi karakterlerle uğraşılmasın). Surefire'ın tekrar koşusu kapatılır:
+/// kalan bir parça yüzünden bütün sıra baştan koşmasın; tekrarı her parçanın ardından
+/// `SiraliKosucu` yapar (`ULAK_SIRA_TEKRAR`, varsayılan 1).
+pub fn sira_argumanlari(c: &Ctx, parcalar: &[String]) -> Result<Vec<String>> {
+    std::fs::create_dir_all(&c.state_dir)?;
+    let dosya = c.state_dir.join("sira.txt");
+    std::fs::write(&dosya, parcalar.join("\n") + "\n")?;
+    let dosya = std::fs::canonicalize(&dosya).unwrap_or(dosya);
+    Ok(vec![
+        format!("-Dulak.sira.dosya={}", dosya.display()),
+        format!("-Dulak.sira.tekrar={}", env_or("ULAK_SIRA_TEKRAR", "1")),
+        "-Drerun.count=0".into(),
+        "-Dsurefire.rerunFailingTestsCount=0".into(),
+        format!("-Dtest={}", env_or("ULAK_SIRA_SINIF", "SiraliKosucuTest")),
+        "-Dsurefire.failIfNoSpecifiedTests=false".into(),
+    ])
+}
+
 /// Windows oturum numarasının adı: 0 hizmet oturumudur, diğerleri kullanıcı oturumu.
 #[cfg(any(windows, test))]
 fn session_label(id: u32) -> String {
@@ -275,11 +316,24 @@ pub fn start(c: &Ctx, run_tests: bool) -> Result<i32> {
     // ULAK_TAGS ve features.txt'nin önüne geçer
     let senaryo = env("ULAK_SENARYO");
     let tags = if senaryo.is_some() { None } else { tag_expression(c)? };
+    let sira = if senaryo.is_some() { None } else { sira_ifadeleri(c)? };
     let expr = tags.as_deref().map(gherkin::TagExpr::parse).transpose()?;
     let mut planned = gherkin::plan(&c.project_dir, expr.as_ref())?;
     if let Some(ad) = &senaryo {
         planned.retain(|p| &p.name == ad);
         say(format!("yalnızca bu senaryo koşacak (ULAK_SENARYO): {ad}"));
+    }
+    let sira_parcalari = sira.as_ref().map(|s| gherkin::sirali_parcalar(s));
+    if let (Some(ifadeler), Some(parcalar)) = (&sira, &sira_parcalari) {
+        // beklenen liste koşu sırasında: canlı ekranda sıradaki senaryolar doğru sırada görünür
+        let exprs: Vec<_> = parcalar.iter().map(|p| gherkin::TagExpr::parse(p)).collect::<Result<_>>()?;
+        planned.sort_by_key(|p| exprs.iter().position(|e| e.eval(&p.tags)).unwrap_or(usize::MAX));
+        let liste = ifadeler
+            .iter()
+            .enumerate()
+            .map(|(i, t)| format!("{}) {t}", i + 1))
+            .collect::<Vec<_>>();
+        say(format!("sıralı koşu (tek JVM, ULAK_SIRA): {}", liste.join("  ")));
     }
     let ci = ctx::ci_info(&c.project_dir);
     say(ctx::uygulama_surumu_satiri(&c.project_dir));
@@ -324,7 +378,14 @@ pub fn start(c: &Ctx, run_tests: bool) -> Result<i32> {
         return Ok(0);
     }
     let mut watcher = saved.as_ref().and_then(|s| spawn_watcher(c, s.run_id));
-    let mut cmd = build_test_command(c, tags.as_deref());
+    let mut cmd = match &sira_parcalari {
+        Some(parcalar) => {
+            let mut cmd = build_test_command(c, None);
+            cmd.args.extend(sira_argumanlari(c, parcalar)?);
+            cmd
+        }
+        None => build_test_command(c, tags.as_deref()),
+    };
     if let Some(ad) = &senaryo {
         cmd.args.push(crate::filtre::Filtre::Ad(ad.clone()).arguman());
     }
