@@ -67,3 +67,4 @@ Java eklentisinin (`eklentiler/java/pom.xml`) kendi sürümü vardır ve yalnız
 | `v0.2.8` | `e43d28e` | test yarıda kalınca pipeline webhook'uyla divan koşumu "yarıda kesildi" yapar, fix işi koşmadıysa fix pipeline'ını başlatır (migration 0010) |
 | `v0.2.9` | `15d7d97` | yarıda kalan pipeline'da `ULAK_FIX=off` (gündüz schedule'ı) ise fix başlatılmaz; başlatılırsa `ULAK_*`/`UYGULAMA_*` değişkenleri aktarılır |
 | `v0.2.10` | `2c834ee` | Jira bug açılırken senaryonun videosu da eklenir (`JIRA_VIDEO_MAX_MB`, varsayılan 10) |
+| `v0.2.11` | `ffccbce` | senaryolar `ULAK_TAGS` sırasıyla, tek JVM'de koşar (`ULAK_SIRA=on`, divan-test-destek 1.2.0 `SiraliKosucu`) |
