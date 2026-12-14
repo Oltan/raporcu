@@ -68,3 +68,4 @@ Java eklentisinin (`eklentiler/java/pom.xml`) kendi sürümü vardır ve yalnız
 | `v0.2.9` | `15d7d97` | yarıda kalan pipeline'da `ULAK_FIX=off` (gündüz schedule'ı) ise fix başlatılmaz; başlatılırsa `ULAK_*`/`UYGULAMA_*` değişkenleri aktarılır |
 | `v0.2.10` | `2c834ee` | Jira bug açılırken senaryonun videosu da eklenir (`JIRA_VIDEO_MAX_MB`, varsayılan 10) |
 | `v0.2.11` | `ffccbce` | senaryolar `ULAK_TAGS` sırasıyla, tek JVM'de koşar (`ULAK_SIRA=on`, divan-test-destek 1.2.0 `SiraliKosucu`) |
+| `v0.2.12` | `341f30e` | sıralı koşuda tekrar deneme projenin kendi `-Dretry.count` mekanizmasında (`ULAK_SIRA_TEKRAR` varsayılanı 0) |
