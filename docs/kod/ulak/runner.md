@@ -18,10 +18,10 @@ testleri koşar (SW-1.2, 1.6, 1.7).
    `gherkin::sirali_parcalar` ile dışlayıcı yapılır, beklenen liste ilk uyduğu parçaya göre sıralanır,
    log: `sıralı koşu (tek JVM, ULAK_SIRA): 1) … 2) …`. Test komutuna tag filtresi yerine
    `sira_argumanlari`: parçalar `.ulak/sira.txt`'e (satır başına bir) yazılır ve
-   `-Dulak.sira.dosya=<mutlak yol> -Dulak.sira.tekrar=<ULAK_SIRA_TEKRAR, 1> -Drerun.count=0
+   `-Dulak.sira.dosya=<mutlak yol> -Dulak.sira.tekrar=<ULAK_SIRA_TEKRAR, 0> -Drerun.count=0
    -Dsurefire.rerunFailingTestsCount=0 -Dtest=<ULAK_SIRA_SINIF, SiraliKosucuTest>
    -Dsurefire.failIfNoSpecifiedTests=false` eklenir (`ULAK_EXTRA_ARGS`'tan sonra; dosya, Windows'ta
-   `mvn.cmd`'den geçen argümanlarda `|`/parantez sorununu önler). `ULAK_SENARYO` varken sıra kullanılmaz.
+   `mvn.cmd`'den geçen argümanlarda `|`/parantez sorununu önler). `-Dretry.count` eklenmez: projenin kendi anında-tekrar mekanizması onu okur, sıralı koşuda da aynen çalışır. `ULAK_SENARYO` varken sıra kullanılmaz.
 4. Beklenen senaryolar `gherkin::plan` ile; `POST /api/ci/runs/start` (CiInfo + `total` +
    `expected`), yeniden denemeli. Başarı → `run.json` + `ulak.env`, "koşum açıldı … Canlı
    durum: <rapor>/live". Sürüm uyumsuzsa çıkış 2. Sunucuya ulaşılamazsa UYARI, testler yine koşar.

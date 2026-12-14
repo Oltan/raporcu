@@ -25,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Glue ve plugin'ler {@code cucumber.glue} / {@code cucumber.plugin} sistem özelliğinden, yoksa
  * {@code junit-platform.properties}'ten; feature yolu {@code ulak.sira.features} (varsayılan
  * {@code classpath:features}). {@code ulak.sira.tekrar} &gt; 0 ise kalan senaryolar her parçanın hemen
- * ardından o kadar kez yeniden koşar (Allure'da deneme olarak görünür).
+ * ardından o kadar kez yeniden koşar (Allure'da deneme olarak görünür). Projede kendi anında-tekrar
+ * mekanizmanız varsa (ör. {@code -Dretry.count} okuyan bir metot) bunu 0 bırakın; aynı JVM'de
+ * çalıştığı için sizin mekanizmanız sıralı koşuda da devrededir.
  *
  * <p>{@code ulak.sira} verilmemişse test atlanır (normal {@code mvn test} iki kez koşmasın).
  */

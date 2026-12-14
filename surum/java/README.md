@@ -12,7 +12,9 @@ sırasıyla, **tek JVM'de** koşturur (uygulama bir kez açılır). Test projesi
 public class SiraliKosucuTest extends divan.destek.SiraliKosucu {}
 ```
 
-`ULAK_SIRA` kapalıyken bu test kendini atlar, normal koşuyu etkilemez. Jar yerine kaynak olarak
+`ULAK_SIRA` kapalıyken bu test kendini atlar, normal koşuyu etkilemez. Kendi anında-tekrar
+mekanizmanız (`-Dretry.count`) sıralı koşuda da çalışır; SiraliKosucu'nun tekrarı varsayılan kapalıdır
+(`ULAK_SIRA_TEKRAR`, ulak 0.2.12). Jar yerine kaynak olarak
 kopyalıyorsanız `SiraliKosucu.java`'yı da kopyalayın.
 
 **1.0.0'dan farkı:** sahne ağacı sekme (`TabPane`), kaydırma alanı (`ScrollPane`), `TitledPane`,

@@ -53,8 +53,9 @@ pub fn sira_ifadeleri(c: &Ctx) -> Result<Option<Vec<String>>> {
 
 /// Sıralı koşunun Maven argümanları. Parçalar dosyaya yazılır (Windows'ta `mvn.cmd` üzerinden
 /// geçen argümanlarda `|`, `(` gibi karakterlerle uğraşılmasın). Surefire'ın tekrar koşusu kapatılır:
-/// kalan bir parça yüzünden bütün sıra baştan koşmasın; tekrarı her parçanın ardından
-/// `SiraliKosucu` yapar (`ULAK_SIRA_TEKRAR`, varsayılan 1).
+/// kalan bir parça yüzünden bütün sıra baştan koşmasın. `SiraliKosucu`'nun kendi tekrarı varsayılan
+/// kapalı (`ULAK_SIRA_TEKRAR`, 0): test projelerinin çoğunun kendi anında-tekrar mekanizması var
+/// (`-Dretry.count`); ikisi birden çift tekrar yapardı. `retry.count`'a dokunulmaz.
 pub fn sira_argumanlari(c: &Ctx, parcalar: &[String]) -> Result<Vec<String>> {
     std::fs::create_dir_all(&c.state_dir)?;
     let dosya = c.state_dir.join("sira.txt");
@@ -62,7 +63,7 @@ pub fn sira_argumanlari(c: &Ctx, parcalar: &[String]) -> Result<Vec<String>> {
     let dosya = std::fs::canonicalize(&dosya).unwrap_or(dosya);
     Ok(vec![
         format!("-Dulak.sira.dosya={}", dosya.display()),
-        format!("-Dulak.sira.tekrar={}", env_or("ULAK_SIRA_TEKRAR", "1")),
+        format!("-Dulak.sira.tekrar={}", env_or("ULAK_SIRA_TEKRAR", "0")),
         "-Drerun.count=0".into(),
         "-Dsurefire.rerunFailingTestsCount=0".into(),
         format!("-Dtest={}", env_or("ULAK_SIRA_SINIF", "SiraliKosucuTest")),

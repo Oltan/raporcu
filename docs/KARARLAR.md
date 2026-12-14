@@ -268,3 +268,6 @@ varsayımlarla uygulandı. Hepsi yapılandırmayla değiştirilebilir; yanıt ge
 - Tekrar deneme parça içinde yapılır (`ULAK_SIRA_TEKRAR`); surefire'ın `rerunFailingTestsCount`'u
   kapatılır, yoksa tek kalan senaryo bütün sırayı baştan koştururdu.
 - Varsayılan kapalı (`ULAK_SIRA=off`); kapalıyken davranış değişmez.
+- (0.2.12) `ULAK_SIRA_TEKRAR` varsayılanı 0: kullanıcının projesinde `-Dretry.count` okuyan kendi
+  anında-tekrar metodu var; SiraliKosucu da tekrar yaparsa senaryo iki kat tekrar koşardı. Tekrar
+  projenin metodunda kalır, ulak `retry.count`'a dokunmaz.

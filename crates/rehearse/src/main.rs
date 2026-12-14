@@ -940,11 +940,12 @@ fn sirali_kosu(ck: &mut Checks, server: &Server, ulak: &Path, root: &Path) -> Re
     let var = |on: &str| args.iter().any(|a| a.starts_with(on));
     ck.check(
         "SW-3.7",
-        "Maven'a sıra dosyası ve SiraliKosucuTest gider; tag filtresi ve surefire tekrarı gitmez",
+        "Maven'a sıra dosyası ve SiraliKosucuTest gider; tag filtresi, surefire tekrarı ve SiraliKosucu tekrarı gitmez, retry.count'a dokunulmaz",
         var("-Dulak.sira.dosya=")
             && var("-Dtest=SiraliKosucuTest")
             && var("-Drerun.count=0")
-            && var("-Dulak.sira.tekrar=1")
+            && var("-Dulak.sira.tekrar=0")
+            && !var("-Dretry.count=")
             && !var("-Dcucumber.filter.tags="),
         args.join(" "),
     );

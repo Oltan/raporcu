@@ -216,7 +216,7 @@ Testler koşarken hangi senaryonun geçtiği, hangisinin kaldığı anlık gör�
 
 ### SW-3.7 [KISMEN] Senaryoları verilen sırayla, tek JVM'de koşturma
 - `ULAK_SIRA=on` iken senaryolar `ULAK_TAGS`'teki (en dıştaki `or`'lar) ya da `features.txt`'teki satır sırasıyla koşar. Test edilen uygulama bir kez açılır; parçalar arasında JVM ve uygulama kapanmaz.
-- Her parça önceki parçalarda koşanları dışarıda bırakır (`(t_k) and not (t_1 or …)`): bir senaryo bir kez koşar. Kalan senaryolar parçanın hemen ardından yeniden denenir (`ULAK_SIRA_TEKRAR`, varsayılan 1); surefire'ın tüm sınıfı yeniden koşması kapatılır.
+- Her parça önceki parçalarda koşanları dışarıda bırakır (`(t_k) and not (t_1 or …)`): bir senaryo bir kez koşar. Tekrar deneme varsayılan olarak test projesinin kendi anında-tekrar mekanizmasına bırakılır (ör. `-Dretry.count` okuyan metot; aynı JVM'de çalıştığı için devrede, ulak `retry.count`'a dokunmaz). İstenirse `ULAK_SIRA_TEKRAR` > 0 ile kalanlar parçanın hemen ardından SiraliKosucu tarafından yeniden denenir (0.2.12'den önce varsayılan 1). Surefire'ın tüm sınıfı yeniden koşması kapatılır.
 - Test projesine `SiraliKosucuTest extends divan.destek.SiraliKosucu` eklenir (divan-test-destek 1.2.0); `ulak preflight` yoksa uyarır. Divan'da tek koşum; beklenen liste koşu sırasında.
 - Kabul: `ULAK_TAGS="@b or @a"` ile @b'li senaryolar @a'lılardan önce, aynı test JVM'inde koşar.
 - Test: B, U

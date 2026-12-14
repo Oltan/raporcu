@@ -41,6 +41,7 @@ variables:
   # SW-3.7: "on" = senaryolar ULAK_TAGS'teki sırayla (ör. "@giris or @kullanici or @rapor": önce
   # @giris'liler), tek JVM'de koşar; uygulama bir kez açılır. Test projesinde
   # SiraliKosucuTest (divan-test-destek 1.2.0) olmalı. ULAK_TAGS boşsa features.txt satır sırası.
+  # Tekrar deneme projenin kendi -Dretry.count mekanizmasında kalır; SiraliKosucu'nunki için ULAK_SIRA_TEKRAR.
   ULAK_SIRA: "off"
   # Test edilen uygulamanın sürümü (Nexus'taki jar). Boş = pom.xml'deki <uygulama.version>.
   # ulak bunu divan'a da gönderir: raporda "Uygulama 1.5.0", aramada ve CSV'de süzülebilir.
